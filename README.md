@@ -494,7 +494,7 @@ docker compose up --build
 
 - `POST /api/v1/auth/login` に OAuth2 のパスワードフロー（フォーム）でメールアドレスとパスワードを送ると、JWT（HS256、既定 60分）が返る。パスワードは bcrypt で保存する。
 - 以降のリクエストは `Authorization: Bearer <token>` を付ける。`get_current_user` がトークンからユーザーを取り出し、テナントに属さない一般ユーザーは 403 にする。
-- **SSO でログイン**: 共通の認証サーバー（OpenID Connect）でログインし、パスワードのログインと同じ JWT を発行する。仕様は、認証サーバーのリポジトリ（docker_auth_server）の `docs/runbooks/app-integration.md` と同じ（ほかの自作アプリと共通）。実装は `app/services/oidc.py` と `app/api/routes/sso.py`。
+- **SSO でログイン**: 共通の認証サーバー（OpenID Connect）でログインし、パスワードのログインと同じ JWT を発行する。仕様は、認証サーバーのリポジトリの `docs/runbooks/app-integration.md` と同じ（ほかの自作アプリと共通）。実装は `app/services/oidc.py` と `app/api/routes/sso.py`。
   - パスワードでログインしたあと、アカウントの画面で自分の SSO のアカウントを連携した人だけが使える。新しい利用者は作らない。メールアドレスの一致では自動でひも付けない。デモ用（`@example.com`）には連携できない。
   - 既定では、認証サーバーにパスキー（2 段階認証）でログインした人だけを通す（ID トークンの `amr` に `mfa`）。
   - ID トークンは、認証サーバーの公開鍵（`jwks_uri`）で署名を確かめ、`iss`・`aud`・`exp`・`nonce` も確かめる。署名の確認は python-jose を使わず `cryptography` で行い、方式は RS256/384/512・PS256/384/512・ES256・EdDSA だけを許す。
