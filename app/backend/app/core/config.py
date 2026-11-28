@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 
-    # SSO（共通の認証サーバー。OpenID Connect）。仕様は docker_auth_server の
+    # SSO（共通の認証サーバー。OpenID Connect）。仕様は認証サーバーのリポジトリの
     # docs/runbooks/app-integration.md。発行元・クライアント ID・秘密・公開 URL がそろったときだけ有効。
     # 認証サーバーに登録するリダイレクト URI は {public_base_url}/api/v1/auth/sso/callback
     oidc_issuer: str = ""
@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     oidc_link_deny_email_domains: str = "example.com"      # このドメインの利用者（デモ用）には連携させない
     oidc_allow_password_for_sso_only: bool = False         # 非常用: 「SSO だけ」の人にもパスワードを許す
 
-    # SSO（共通の認証サーバー。OpenID Connect）。共通の仕様は認証サーバーのリポジトリ（docker_auth_server）の
+    # SSO（共通の認証サーバー。OpenID Connect）。共通の仕様は認証サーバーのリポジトリの
     # docs/runbooks/app-integration.md。発行元・クライアント ID・秘密・公開 URL がそろったときだけ有効。
     oidc_issuer: str = ""
     oidc_client_id: str = ""

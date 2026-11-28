@@ -1,4 +1,4 @@
-// SSO（共通の認証サーバー）。仕様は docker_auth_server の docs/runbooks/app-integration.md。
+// SSO（共通の認証サーバー）。仕様は認証サーバーのリポジトリの docs/runbooks/app-integration.md。
 // code_verifier（PKCE）はこのタブの sessionStorage に持ち、交換もブラウザから行う。
 // 戻ってきた結果コードは、ここにある code_verifier がないと交換できない（他人に URL を踏ませても成立しない）。
 import { api, getToken, setToken } from "./client";
