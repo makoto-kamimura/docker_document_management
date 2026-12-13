@@ -63,3 +63,6 @@ tmp/
 # ---- 非公開の運用メモ（サーバーIP等を含むため公開リポジトリに載せない） ----
 docs/runbooks/qr.md
 docs/runbooks/qr.png
+
+# 残タスクの一覧はローカル管理（git 管理外）
+docs/tasks/task.md
