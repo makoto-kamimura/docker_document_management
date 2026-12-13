@@ -343,7 +343,7 @@ export function StoragePage() {
                 既定（サーバー内の保存先）
                 {!active && <span className="tag-self">使用中</span>}
               </td>
-              <td>MinIO</td>
+              <td>S3 互換</td>
               <td>
                 <span className="badge badge-done">利用可</span>
               </td>
