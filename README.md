@@ -48,7 +48,7 @@
   - [7. 撮影と取り込み](#7-撮影と取り込み) / [8. ドキュメント化とOCRと保存](#8-ドキュメント化とocrと保存) / [9. 閲覧と検索](#9-閲覧と検索) / [10. 閲覧記録](#10-閲覧記録)
   - [11. 家族での共有と通知](#11-家族での共有と通知) / [12. テナント分離](#12-テナント分離) / [13. 管理機能](#13-管理機能) / [14. 開発ロードマップ](#14-開発ロードマップ)
 - [第2部 技術説明](#第2部-技術説明)
-  - [15. 技術スタックとシステム構成](#15-技術スタックとシステム構成)（[クイックスタート](#156-クイックスタート)を含む）
+  - [15. 技術スタックとシステム構成](#15-技術スタックとシステム構成)（[クイックスタート](#156-クイックスタート)・[CI と Issue の対応](#158-ci-と-issue-の対応)を含む）
   - [16. 認証の実装](#16-認証の実装) / [17. 機能ごとの実装方針](#17-機能ごとの実装方針) / [18. データモデル](#18-データモデル) / [19. API](#19-api) / [20. 非機能要件](#20-非機能要件)
 - [付録](#付録)
   - [21. 決定事項](#21-決定事項) / [22. 未決事項](#22-未決事項)
@@ -489,6 +489,19 @@ docker compose up --build
 - 外部ストレージ連携には `STORAGE_SECRET_KEY`（保存先の認証情報を暗号化する Fernet 鍵）が要る。`backend` と `ocr-worker` に同じ値を渡す。鍵を変えると登録済みの保存先は復号できなくなる。
 - Google ドライブ連携には `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` / `GOOGLE_OAUTH_REDIRECT_URI` と、連携後に戻る `WEB_BASE_URL` が要る（手順は[運用手順書](docs/runbooks/operation.md)）。
 - SSO（任意）には `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` / `PUBLIC_BASE_URL` が要る。4 つがそろわなければ SSO は無効で、画面にも出ない。細かい設定は `OIDC_REQUIRE_MFA`（既定 `true`）・`OIDC_DISPLAY_NAME`（`SSO`）・`OIDC_MOBILE_REDIRECT_PREFIXES`（`dms://,exp://`）・`OIDC_LINK_DENY_EMAIL_DOMAINS`（`example.com`）・`OIDC_ALLOW_PASSWORD_FOR_SSO_ONLY`（非常用、既定 `false`）。認証サーバーに登録するリダイレクト URI は `{PUBLIC_BASE_URL}/api/v1/auth/sso/callback`。
+
+### 15.8 CI と Issue の対応
+
+すべての PR と `main` への push で、GitHub Actions の CI（`.github/workflows/ci.yml`）が動く。**PR は CI が通ってからマージする**（ブランチの保護は使っていないので、マージする人が結果を確かめる）。
+
+| ジョブ | 内容 |
+|---|---|
+| `backend` | Python 3.12 で `pip install -r requirements-dev.txt` → `pytest`（SQLite） |
+| `web` | Node 24 で `npm ci` → `npm run build`（`tsc` と `vite build`） |
+| `mobile` | Node 24 で `npm ci` → `tsc --noEmit` |
+| `automation-guard` | AI エージェントの PR（ブランチ `claude/`）だけ。認証・スキーマ・依存・`platform/`・`.github/`・`docs/automation/` などに触れていたら落とす（`automation-guard.yml`。`pull_request_target` で `main` の定義のまま動かし、PR のコードは取り出さない） |
+
+不具合・要望は GitHub の Issue で受け付ける（`.github/ISSUE_TEMPLATE/` のテンプレートを使う）。運用者が Issue にラベル `ai-fix` を付けるか、所有者が自分で Issue を立てると、Claude Code のルーティンが内容を分析し、仕様と違う動作や仕様にない要望なら修正の下書きの PR を作る（仕様どおりの動作などはコメントで答える）。マージは運用者が行う。手順は [docs/automation/](docs/automation/README.md) にある。脆弱性は Issue に書かず、GitHub の非公開の報告（Security → Report a vulnerability）で送ってほしい（ルーティンは脆弱性と読める Issue には何も書かない）。
 
 ## 16. 認証の実装
 
