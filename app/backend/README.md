@@ -6,7 +6,7 @@
 - FastAPI / SQLAlchemy 2.0 / PostgreSQL
 - 認証: JWT (OAuth2 Password) — 将来 OIDC/SSO 連携 (F-34)
 - 検索: OpenSearch (全文検索)
-- ストレージ: S3互換 (MinIO) — 機密度でクラウド/オンプレ振り分け
+- ストレージ: S3互換（開発は Garage） — 機密度でクラウド/オンプレ振り分け
 - OCR: Tesseract (jpn+eng) + OpenCV 前処理
 
 ## ディレクトリ

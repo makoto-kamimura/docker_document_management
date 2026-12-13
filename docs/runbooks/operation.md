@@ -90,7 +90,7 @@ SEED_ADMIN_PASSWORD=<強いパスワード>
 
 ## 1. バックエンド + インフラ + Web (Docker)
 
-PostgreSQL / OpenSearch / MinIO / バックエンドAPI / OCRワーカー / Web をまとめて起動する。
+PostgreSQL / OpenSearch / Garage（S3 互換ストレージ） / バックエンドAPI / OCRワーカー / Web をまとめて起動する。
 
 ```bash
 cd platform
@@ -104,7 +104,7 @@ docker compose up --build   # 初回はイメージ取得/ビルドで数分か�
 |---|---|---|
 | **Web画面** | http://localhost:5173 | ログイン画面が表示される |
 | API (Swagger UI) | http://localhost:8000/docs | エンドポイント確認・手動操作 |
-| MinIO コンソール | http://localhost:9001 | ログイン: `minioadmin` / `minioadmin` |
+| Garage（S3 API） | http://localhost:3900 | 管理画面は無い。中身は `docker compose exec garage /garage bucket info dms-cloud` などで見る。鍵は `platform/.env` の `GARAGE_ACCESS_KEY` / `GARAGE_SECRET_KEY` |
 | PostgreSQL | localhost:5432 | user/pass/db = `dms` / `dms_password` / `dms` |
 | OpenSearch | http://localhost:9200 | |
 
@@ -220,7 +220,7 @@ EXPO_PUBLIC_API_BASE_URL=http://<開発機のIP>:8000 npx expo start --port 8082
    押すと、入力中のコメントも送って対応を保存し、開く前の一覧へ戻る。
 9. 各タブのヘッダー右の**名前** … アカウント画面。表示名の変更とログアウト。
 
-> **検索可能PDF（電子資料）** は撮影後の非同期OCR処理の中で自動生成され、MinIO に
+> **検索可能PDF（電子資料）** は撮影後の非同期OCR処理の中で自動生成され、保存先に
 > `{documentId}/document.pdf` として保存される。生成には `ocrmypdf` + `ghostscript` を使う
 > （ワーカーイメージに同梱済み）。未生成（OCR未完了/生成失敗）なら取得時 404。
 
@@ -395,7 +395,7 @@ EXPO_PUBLIC_API_BASE_URL=http://<開発機のIP>:8000 npx expo start --port 8082
 
 テナントの管理者が Web の **「保存先」**（`/storage`）で、書類の画像・PDF の保存先を選ぶ。
 使用中の保存先は**これから登録する書類**に使われ、登録済みの書類は元の保存先から読み込む。
-機密書類は「自宅内（オンプレ）」にした保存先にだけ置き、それ以外はサーバー内の MinIO に置く。
+機密書類は「自宅内（オンプレ）」にした保存先にだけ置き、それ以外はサーバー内の既定の保存先（S3 互換）に置く。
 デモテナントでは変更できない。
 
 ### サーバー側の準備（最初に1回）
@@ -545,13 +545,13 @@ cat /tmp/ocrwork/result/report.md
 | `Port 8081 is running ...` | 別のExpoが8081を使用中。`npx expo start --port 8082` のように別ポートを指定する。 |
 | 実機がExpo Goでアプリを開けない / `Project is incompatible with this version of Expo Go` | Expo Go の対応SDKがプロジェクトと違う。本プロジェクトは **Expo SDK 57**。スマホの Expo Go を App Store/Google Play で更新する（ストア版が対応していなければ [3章](#3-モバイルアプリ-expo--実機) の `eas go` / `a` キーの方法で入れる）。接続時は履歴をタップせず「Enter URL manually」で `exp://<開発機のIP>:8082` を手入力すると確実。 |
 | 実機でログイン/アップロードが失敗 / 「接続先とIDをご確認ください」 | 接続先が `localhost` になっている。`localhost` は実機自身を指すため不達。`EXPO_PUBLIC_API_BASE_URL` に開発機のLAN IPを指定して `expo start`（`EXPO_PUBLIC_*` は**バンドル時に焼き込まれる**ため起動前に必須）。`app/mobile/src/api/client.ts` の既定値は本番ドメインのため、ローカル開発では必ず指定する。サーバーを複数起動していると古い `localhost` バンドルに繋がることがあるので1台に統一する。 |
-| アップロードが失敗 / バックエンドに `botocore...NoSuchBucket` | MinIO のバケット (`dms-cloud` / `dms-onprem`) 未作成。バックエンド起動時に `ensure_buckets()` で自動作成される（`app/backend/app/main.py`）。`docker compose down -v` 直後などで出たら `docker compose up -d backend` で再起動。 |
+| アップロードが失敗 / バックエンドに `botocore...NoSuchBucket` | 既定の保存先のバケット (`dms-cloud` / `dms-onprem`) 未作成。`dms-cloud` は Garage が起動時に、`dms-onprem` はバックエンド起動時に `ensure_buckets()` で自動作成される（`app/backend/app/main.py`）。`docker compose down -v` 直後などで出たら `docker compose up -d backend` で再起動。 |
 | アップロードは成功するが一覧のOCRが「待機中」のまま進まない | OCRワーカーが起動時にクラッシュしている可能性。`docker compose logs ocr-worker` を確認。`Unknown analyzer type [kuromoji]` が出る場合は OpenSearch に kuromoji プラグインが無い。本プロジェクトは `platform/dockerfiles/opensearch.Dockerfile` で同梱済み。素のイメージに戻っていたら `docker compose build opensearch && docker compose up -d opensearch ocr-worker`。復帰後はワーカーが待機中の文書を順次処理する。 |
 | 保存先画面に「STORAGE_SECRET_KEY が設定されていない」/ OCR が失敗し、ワーカーのログに `STORAGE_SECRET_KEY が未設定` | 暗号鍵が未設定。`backend` と `ocr-worker` の**両方**に同じ `STORAGE_SECRET_KEY` を渡して再起動する（[4.6節](#46-書類の保存先外部ストレージ連携-f-20a)）。 |
 | 保存先が「接続エラー」/ アップロードが 503「保存先に書き込めませんでした」 | 保存先に届かない・認証が通らない。保存先画面のバッジにカーソルを当てると理由が出る。パスワードやキーを変えたら「編集」で入れ直す。NAS はバックエンドから URL に届くか（VPN 等）を確認。端末は送信待ちに残るので、直れば「未送信N件を同期」で再送できる。 |
 | Google ドライブが「要再連携」 | Google 側で許可が取り消された、またはリフレッシュトークンが失効した。保存先画面の「再連携」で同じアカウントで許可し直す。 |
 | Google 連携後に「連携の有効期限が切れました」 | 同意画面で10分以上経った。もう一度「Google ドライブと連携」から始める。`GOOGLE_OAUTH_REDIRECT_URI` が Google Cloud に登録した値と一致しているかも確認する。 |
-| ポート競合 (5173/8000/9000/9001/5432/9200) | `platform/.env` の各 `*_PORT` を変更して再起動。 |
+| ポート競合 (5173/8000/3900/5432/9200) | `platform/.env` の各 `*_PORT` を変更して再起動。 |
 
 ---
 
@@ -561,7 +561,7 @@ cat /tmp/ocrwork/result/report.md
 |---|---|
 | 5173 | Web (Vite) |
 | 8000 | バックエンドAPI (FastAPI) |
-| 9000 / 9001 | MinIO (API / コンソール) |
+| 3900 | Garage（S3 互換ストレージの API） |
 | 5432 | PostgreSQL |
 | 9200 | OpenSearch |
 | 8082 | Expo (Metro Bundler) ※本手順での指定 |

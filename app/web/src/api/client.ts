@@ -467,7 +467,7 @@ export async function testStorageBackend(id: string): Promise<StorageTestResult>
   return data;
 }
 
-// null で既定の保存先（サーバー内の MinIO）に戻す
+// null で既定の保存先（サーバー内の S3 互換ストレージ）に戻す
 export async function setActiveStorage(backendId: string | null): Promise<StorageOverview> {
   const { data } = await api.put<StorageOverview>("/storage/active", { backend_id: backendId });
   return data;

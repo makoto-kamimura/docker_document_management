@@ -24,7 +24,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| ステータス | **フェーズ1〜4（認証・撮影・OCR・検索）、フェーズ9（家族での共有・通知）、フェーズ10（テナント分離）、フェーズ13（カテゴリと公開範囲）の主要機能を実装済み**（[開発ロードマップ](#14-開発ロードマップ)） |
+| ステータス | **フェーズ1〜4（認証・撮影・OCR・検索）、フェーズ9（家族での共有・通知）、フェーズ10（テナント分離）、フェーズ11（外部ストレージ連携）、フェーズ13（カテゴリと公開範囲）、フェーズ14（撮影・閲覧の改善と OCR の精度向上）、フェーズ15（書類の削除）の主要機能を実装済み**（[開発ロードマップ](#14-開発ロードマップ)） |
 | 公開デモ | https://document.makoto-kamimura.com （デモ用アカウントの案内はポートフォリオ側に掲載） |
 | 作成者 | **Makoto Kamimura** — [@makoto-kamimura](https://github.com/makoto-kamimura) |
 | ライセンス | [MIT](LICENSE) |
@@ -48,7 +48,7 @@
   - [7. 撮影と取り込み](#7-撮影と取り込み) / [8. ドキュメント化とOCRと保存](#8-ドキュメント化とocrと保存) / [9. 閲覧と検索](#9-閲覧と検索) / [10. 閲覧記録](#10-閲覧記録)
   - [11. 家族での共有と通知](#11-家族での共有と通知) / [12. テナント分離](#12-テナント分離) / [13. 管理機能](#13-管理機能) / [14. 開発ロードマップ](#14-開発ロードマップ)
 - [第2部 技術説明](#第2部-技術説明)
-  - [15. 技術スタックとシステム構成](#15-技術スタックとシステム構成)（[クイックスタート](#156-クイックスタート)を含む）
+  - [15. 技術スタックとシステム構成](#15-技術スタックとシステム構成)（[クイックスタート](#156-クイックスタート)・[CI と Issue の対応](#158-ci-と-issue-の対応)を含む）
   - [16. 認証の実装](#16-認証の実装) / [17. 機能ごとの実装方針](#17-機能ごとの実装方針) / [18. データモデル](#18-データモデル) / [19. API](#19-api) / [20. 非機能要件](#20-非機能要件)
 - [付録](#付録)
   - [21. 決定事項](#21-決定事項) / [22. 未決事項](#22-未決事項)
@@ -271,12 +271,12 @@ flowchart LR
 ### 8.1 外部ストレージ連携
 
 - テナントの管理者が Web の「保存先」で保存先を登録し、接続テスト（書き込み → 読み出し → 削除）に成功したものを1つ「使用中」にする。使用中の保存先は**これから登録する書類**に使い、登録済みの書類は保存した時点の保存先から読む（切り替えてもデータは移さない）。
-- 何も選ばなければ、従来どおりサーバー内の MinIO に保存する。
-- 機密書類（`confidential`）は、「自宅内（オンプレ）」として登録した保存先にだけ置く。使用中の保存先がクラウド（R2・Google ドライブ・オンプレ指定なし）なら、サーバー内の MinIO のオンプレ用バケットに置く。オンプレ指定ができるのは Synology NAS と S3 互換だけ。
+- 何も選ばなければ、従来どおりサーバー内の既定の保存先（S3 互換）に保存する。
+- 機密書類（`confidential`）は、「自宅内（オンプレ）」として登録した保存先にだけ置く。使用中の保存先がクラウド（R2・Google ドライブ・オンプレ指定なし）なら、サーバー内の既定の保存先のオンプレ用バケットに置く。オンプレ指定ができるのは Synology NAS と S3 互換だけ。
 - 書類の画像・PDF はこれまでどおりバックエンドを経由して配信する。保存先の URL やトークンを端末に渡さない。
 - 保存先の認証情報（アクセスキー・パスワード・リフレッシュトークン）は暗号化して DB に保存し、API でも返さない。
 - Google ドライブは OAuth で利用者自身のドライブと連携する。権限は `drive.file`（このアプリが作ったファイルだけ）で、ドライブの「紙ログ」フォルダの下に書類ごとのフォルダを作る。再連携は同じアカウントに限る。
-- 機密度を変えたときは、今の保存先に置いたままでよければ動かさない。機密にした書類がクラウドの保存先にあるときだけ、オンプレ側（オンプレ指定の使用中の保存先、なければ MinIO のオンプレ用バケット）へ移す。
+- 機密度を変えたときは、今の保存先に置いたままでよければ動かさない。機密にした書類がクラウドの保存先にあるときだけ、オンプレ側（オンプレ指定の使用中の保存先、なければ既定の保存先のオンプレ用バケット）へ移す。
 - 書類が保存されている保存先は削除できない。
 - デモテナントでは保存先を変更できない（公開アカウントから任意の宛先へサーバーに通信させないため）。
 - 保存先に書き込めないときはアップロードを 503 で断り、モバイルは送信待ちに残して後で再送する。
@@ -371,7 +371,7 @@ OCR 本文から、次をルールベースで判定する。外部サービス�
 | フェーズ | 内容 | 状態 |
 |---|---|---|
 | 0 | 基盤・環境構築（Docker Compose、DB・検索・ストレージ） | 一部完了（CI/CD・インフラ・TLS は未着手） |
-| 1 | 認証・ユーザー / 権限管理 | 完了（MFA / SSO を除く） |
+| 1 | 認証・ユーザー / 権限管理 | 完了（2 段階認証は SSO の認証サーバーのパスキーで行う。F-34） |
 | 2 | 撮影・取り込み | 完了（指写りの検出を除く） |
 | 3 | ドキュメント化・OCR・保存 | 完了 |
 | 4 | 閲覧・検索 | 完了 |
@@ -384,6 +384,8 @@ OCR 本文から、次をルールベースで判定する。外部サービス�
 | 11 | 外部ストレージ連携（R2 / Google ドライブ / Synology NAS） | 完了（実サービスでの確認を除く） |
 | 12 | Expo SDK 58 対応 | 完了（実機の確認を除く） |
 | 13 | カテゴリと公開範囲・全体管理者の1テナント化 | 完了（実機の確認を除く） |
+| 14 | 撮影・閲覧の改善、表示名の変更、要約の廃止と OCR の精度向上 | 完了（実機の確認を除く） |
+| 15 | 書類の削除 | 完了（実機の確認を除く） |
 
 タスクごとの状態は手元の `docs/tasks/task.md`（git 管理外）にまとめる。
 
@@ -412,7 +414,7 @@ OCR 本文から、次をルールベースで判定する。外部サービス�
 | PDF 出力 | ocrmypdf / reportlab |
 | データベース | PostgreSQL 16 |
 | 全文検索 | OpenSearch 2.13（kuromoji プラグイン入り） |
-| ストレージ | 既定は S3 互換（MinIO）のクラウド用とオンプレ用の2バケット。テナントごとに Cloudflare R2 / Google ドライブ / WebDAV（Synology NAS）/ S3 互換を選べる |
+| ストレージ | 既定は S3 互換ストレージ（開発は Garage）のクラウド用とオンプレ用の2バケット。テナントごとに Cloudflare R2 / Google ドライブ / WebDAV（Synology NAS）/ S3 互換を選べる |
 | 認証 | OAuth2 パスワードフロー + JWT（HS256）/ bcrypt |
 | 実行基盤 | Docker / Docker Compose |
 
@@ -424,7 +426,7 @@ flowchart LR
   W["Webアプリ<br/>(React + Vite)"] --> API
   API["backend<br/>(FastAPI)"] --> DB[("PostgreSQL")]
   API --> OS[("OpenSearch")]
-  API --> S3[("MinIO<br/>cloud / onprem")]
+  API --> S3[("S3 互換ストレージ<br/>cloud / onprem")]
   API -.->|テナントの保存先| EXT[("R2 / Google ドライブ /<br/>Synology NAS")]
   WK["ocr-worker<br/>(ポーリング)"] --> DB
   WK --> OS
@@ -435,7 +437,7 @@ flowchart LR
 
 - `backend` はアップロードを受けてドキュメントを `pending` で登録し、ページ画像をストレージに置く。
 - `ocr-worker` は `pending` のドキュメントを5秒ごとに取り出して処理し、10分ごとにリマインドを判定する。
-- 機密度が `confidential` のドキュメントは `dms-onprem`、それ以外は `dms-cloud` バケットに保存する（どちらも MinIO で代替している）。
+- 機密度が `confidential` のドキュメントは `dms-onprem`、それ以外は `dms-cloud` バケットに保存する（どちらも同じ S3 互換ストレージで代替している）。
 - テナントが外部の保存先を使用中なら、新しい書類はそこへ保存する（機密書類はオンプレ指定の保存先のみ。[8.1節](#81-外部ストレージ連携)）。
 
 ### 15.4 リポジトリ構成
@@ -460,7 +462,7 @@ docker_document_management/
 |---|---|---|---|
 | `postgres` | `postgres:16-alpine` | 5432 | メタデータ・ユーザー・通知・ログ |
 | `opensearch` | `dockerfiles/opensearch.Dockerfile`（2.13.0 + kuromoji） | 9200 | 全文検索索引 |
-| `minio` | `minio/minio` | 9000 / 9001 | オブジェクトストレージ（コンソール 9001） |
+| `garage` | `dxflrs/garage`（設定は `garage.toml`） | 3900 | S3 互換のオブジェクトストレージ。1 台構成で起動し、鍵とバケットを自動で作る |
 | `backend` | `dockerfiles/backend.Dockerfile` | 8000 | REST API（`/api/v1`） |
 | `ocr-worker` | `dockerfiles/ocr-worker.Dockerfile` | — | 補正・OCR（PaddleOCR・Tesseract）・PDF・索引・解析・通知 |
 | `web` | `dockerfiles/web.Dockerfile` | 5173 | Vite の開発サーバー |
@@ -477,7 +479,7 @@ docker compose up --build
 
 - API: http://localhost:8000/docs
 - Web: http://localhost:5173
-- MinIO コンソール: http://localhost:9001
+- オブジェクトストレージ（Garage の S3 API）: http://localhost:3900
 
 モバイルは別途 `app/mobile` で `npm install && npm start`（[app/mobile/README.md](app/mobile/README.md) 参照）。起動確認・停止・トラブルシューティングは[運用手順書](docs/runbooks/operation.md)を参照。
 
@@ -489,6 +491,19 @@ docker compose up --build
 - 外部ストレージ連携には `STORAGE_SECRET_KEY`（保存先の認証情報を暗号化する Fernet 鍵）が要る。`backend` と `ocr-worker` に同じ値を渡す。鍵を変えると登録済みの保存先は復号できなくなる。
 - Google ドライブ連携には `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` / `GOOGLE_OAUTH_REDIRECT_URI` と、連携後に戻る `WEB_BASE_URL` が要る（手順は[運用手順書](docs/runbooks/operation.md)）。
 - SSO（任意）には `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` / `PUBLIC_BASE_URL` が要る。4 つがそろわなければ SSO は無効で、画面にも出ない。細かい設定は `OIDC_REQUIRE_MFA`（既定 `true`）・`OIDC_DISPLAY_NAME`（`SSO`）・`OIDC_MOBILE_REDIRECT_PREFIXES`（`dms://,exp://`）・`OIDC_LINK_DENY_EMAIL_DOMAINS`（`example.com`）・`OIDC_ALLOW_PASSWORD_FOR_SSO_ONLY`（非常用、既定 `false`）。認証サーバーに登録するリダイレクト URI は `{PUBLIC_BASE_URL}/api/v1/auth/sso/callback`。
+
+### 15.8 CI と Issue の対応
+
+すべての PR と `main` への push で、GitHub Actions の CI（`.github/workflows/ci.yml`）が動く。**PR は CI が通ってからマージする**（ブランチの保護は使っていないので、マージする人が結果を確かめる）。
+
+| ジョブ | 内容 |
+|---|---|
+| `backend` | Python 3.12 で `pip install -r requirements-dev.txt` → `pytest`（SQLite） |
+| `web` | Node 24 で `npm ci` → `npm run build`（`tsc` と `vite build`） |
+| `mobile` | Node 24 で `npm ci` → `tsc --noEmit` |
+| `automation-guard` | AI エージェントの PR（ブランチ `claude/`）だけ。認証・スキーマ・依存・`platform/`・`.github/`・`docs/automation/` などに触れていたら落とす（`automation-guard.yml`。`pull_request_target` で `main` の定義のまま動かし、PR のコードは取り出さない） |
+
+不具合・要望は GitHub の Issue で受け付ける（`.github/ISSUE_TEMPLATE/` のテンプレートを使う）。運用者が Issue にラベル `ai-fix` を付けるか、所有者が自分で Issue を立てると、Claude Code のルーティンが内容を分析し、仕様と違う動作や仕様にない要望なら修正の下書きの PR を作る（仕様どおりの動作などはコメントで答える）。マージは運用者が行う。手順は [docs/automation/](docs/automation/README.md) にある。脆弱性は Issue に書かず、GitHub の非公開の報告（Security → Report a vulnerability）で送ってほしい（ルーティンは脆弱性と読める Issue には何も書かない）。
 
 ## 16. 認証の実装
 
@@ -531,9 +546,9 @@ docker compose up --build
 `app/backend/app/services/storage.py`。書類の読み書きはすべて `put_object(doc, key, …)` / `get_object(doc, key)` を通し、保存先は書類ごとに決まる。
 
 - `resolve_target` が、新しい書類（と機密度を変えた書類）の保存先を `(storage_location, storage_backend_id)` で決める。`resolve_location` は従来どおり `confidential` を `onprem`、それ以外を `cloud` に割り当てる。テナントの使用中の保存先があればそれを使うが、機密書類はオンプレ指定の保存先に限る。
-- `storage_backend_id` が NULL の書類は環境変数の MinIO（`storage_location` でバケットを選ぶ）、値があれば登録された保存先を使う。
+- `storage_backend_id` が NULL の書類は環境変数の S3 互換ストレージ（`storage_location` でバケットを選ぶ）、値があれば登録された保存先を使う。
 - 保存先の実装は `services/storage_backends/`。共通のインターフェース（`put` / `get` / `delete` / `list` / `test`）を持つ。
-  - `s3.py`: MinIO・Cloudflare R2・S3 互換（boto3）。R2 は `https://<アカウントID>.r2.cloudflarestorage.com`、リージョン `auto`。
+  - `s3.py`: 既定の保存先・Cloudflare R2・S3 互換（boto3）。R2 は `https://<アカウントID>.r2.cloudflarestorage.com`、リージョン `auto`。
   - `webdav.py`: WebDAV（httpx）。途中のフォルダは MKCOL で作り、一覧は PROPFIND（Depth: 1）でたどる。
   - `gdrive.py`: Google ドライブ（Drive API v3 を httpx で直接呼ぶ）。各ファイルの `appProperties.dms_key` に保存キーを入れて検索する。
 - 組み立てた保存先はプロセス内に60秒キャッシュし、登録内容の `updated_at` が変わったら作り直す。認証エラーが起きたら保存先を「接続エラー」にして画面で再設定を促す。
@@ -593,7 +608,7 @@ uvicorn を複数のワーカーで起動すると、それぞれが `init_db` �
 
 | テーブル | 主な列 | 内容 |
 |---|---|---|
-| `tenants` | `slug`（一意）, `name`, `description`, `is_demo`, `storage_backend_id` | データ分離の単位。`storage_backend_id` は新しい書類の保存先（NULL は既定の MinIO） |
+| `tenants` | `slug`（一意）, `name`, `description`, `is_demo`, `storage_backend_id` | データ分離の単位。`storage_backend_id` は新しい書類の保存先（NULL は既定の保存先） |
 | `storage_backends` | `tenant_id`, `kind`（`s3` / `webdav` / `gdrive`）, `preset`, `name`, `config`, `secret_encrypted`, `is_onprem`, `last_test_ok`, `last_test_error`, `last_tested_at` | テナントが登録した外部の保存先。認証情報は暗号化して保存する |
 | `users` | `email`（一意）, `name`, `role`, `hashed_password`, `tenant_id`, `is_child`, `active_tenant_id`, `sso_only` | `super_admin` だけ `tenant_id` が NULL で、代わりに `active_tenant_id`（操作中のテナント）を持つ。`is_child` は子供の印。`sso_only` は「SSO だけでログインする」 |
 | `user_identities` | `user_id`, `provider`（`sso`）, `subject`（認証サーバーの `sub`）, `email`（表示用）, `last_login_at` | SSO の連携。`(provider, subject)` と `(user_id, provider)` が一意 |
@@ -601,7 +616,7 @@ uvicorn を複数のワーカーで起動すると、それぞれが `init_db` �
 | `groups` | `tenant_id`, `name`, `description` | 名前はテナント内で一意 |
 | `group_members` | `group_id`, `user_id` | グループの所属 |
 | `categories` | `tenant_id`, `name`, `visibility`（`everyone` / `adults` / `family` / `owner`）, `sort_order`, `icon`, `color` | 書類のカテゴリと公開範囲。名前はテナント内で一意。アイコンは Ionicons の名前（`-outline` を除く）、色は8色の名前 |
-| `documents` | `tenant_id`, `title`, `category_id`, `document_type`, `page_count`, `file_format`, `ocr_text`, `ocr_status`, `owner_id`, `sensitivity`, `storage_location`, `storage_key`, `storage_backend_id`, `version`, `retention_until` | ドキュメント本体のメタデータ。`storage_backend_id` は保存した時点の保存先（NULL は既定の MinIO） |
+| `documents` | `tenant_id`, `title`, `category_id`, `document_type`, `page_count`, `file_format`, `ocr_text`, `ocr_status`, `owner_id`, `sensitivity`, `storage_location`, `storage_key`, `storage_backend_id`, `version`, `retention_until` | ドキュメント本体のメタデータ。`storage_backend_id` は保存した時点の保存先（NULL は既定の保存先） |
 | `document_tags` | `document_id`, `tag` | タグ（多対多） |
 | `document_versions` | `document_id`, `version`, `storage_key`, `page_count`, `file_format`, `ocr_text`, `note`, `created_by` | 差し替え前の版 |
 | `document_permissions` | `document_id`, `user_id`, `level` | ドキュメント単位の権限（`view` / `edit` / `delete`） |
@@ -613,7 +628,7 @@ uvicorn を複数のワーカーで起動すると、それぞれが `init_db` �
 | `notifications` | `user_id`, `tenant_id`, `document_id`, `kind`, `title`, `body`, `actor_id`, `read_at` | アプリ内通知（`new_document` / `reminder` / `renotify` / `deadline` / `comment`） |
 | `push_tokens` | `user_id`, `token`（一意）, `platform` | 端末の Expo Push Token |
 
-ページ画像・プレビュー・検索可能 PDF・品質の結果はオブジェクトストレージ（既定の MinIO かテナントの保存先）に、検索用の本文と読みは OpenSearch に置く。
+ページ画像・プレビュー・検索可能 PDF・品質の結果はオブジェクトストレージ（既定の保存先かテナントの保存先）に、検索用の本文と読みは OpenSearch に置く。
 
 ## 19. API
 
@@ -698,7 +713,7 @@ uvicorn を複数のワーカーで起動すると、それぞれが `init_db` �
 | D3 | OCR は Tesseract + ocrmypdf とし、`jpn+jpn_vert+eng` の高精度モデル tessdata_best を使う。OCR に渡す画像だけを前処理し、PDF の表示用画像は変えない |
 | D4 | 全文検索は OpenSearch + kuromoji とし、OCR 本文に2文字区切りと読み（カタカナ）の索引を足して、OCR の読み違いとひらがな入力に対応する（ICU プラグインは使わない） |
 | D5 | 要約機能は使われていないため廃止した（2026-11）。かわりに OCR の精度を上げ、本文は PaddleOCR（PP-OCRv6 small）で読む（合成サンプルで文字誤り率 5.3% → 1.2%。PaddleOCR の分の時間は1ページ約2秒）。検索可能 PDF のテキスト層は Tesseract のまま。どちらもサーバー内で動かす |
-| D6 | 保存先は機密度で決める（`confidential` はオンプレ、それ以外はクラウド）。当面は MinIO の2つのバケットで代替する |
+| D6 | 保存先は機密度で決める（`confidential` はオンプレ、それ以外はクラウド）。当面は 1 つの S3 互換ストレージの2つのバケットで代替する（D19） |
 | D7 | 文書解析はルールベースとし、書類の本文を外部サービスに送らない。プッシュ通知の本文にも書類の中身を載せない |
 | D8 | 家族は、所有者と同じグループのメンバーと個別の共有先とする。確認済みは、既読か「確認した / 対応する / 対応済み」を選んだ状態とし、全員が確認したらリマインドを止める |
 | D9 | テナントでユーザー・グループ・カテゴリ・ドキュメント・通知を分離し、別テナントのリソースには 404 を返す。デモと実利用を別のテナントにする |
@@ -706,11 +721,12 @@ uvicorn を複数のワーカーで起動すると、それぞれが `init_db` �
 | D11 | フォルダの階層（F-18）、タグのマスタ（F-39）、フォルダ単位の権限は設けず、階層のないカテゴリ（マスタ）・自由入力のタグ、ドキュメント単位の権限で運用する。カテゴリは公開範囲を持つ（D16） |
 | D12 | スキーマは Alembic を導入するまで `create_all` と冪等な DDL で管理する。起動時の初期化はアドバイザリロックで1プロセスずつ実行する |
 | D13 | 外部ストレージはテナント単位で「メインの保存先」を置き換える方式とする（バックアップの複製ではない）。書類ごとに保存先を記録し、切り替えても登録済みの書類は移さない。Synology NAS は WebDAV で、Google ドライブは OAuth（`drive.file`）で連携する |
-| D14 | 機密書類は、オンプレ指定の保存先（Synology NAS・S3 互換で管理者が指定したもの）にだけ置く。クラウドの保存先が使用中でも、機密書類はサーバー内の MinIO に置く |
+| D14 | 機密書類は、オンプレ指定の保存先（Synology NAS・S3 互換で管理者が指定したもの）にだけ置く。クラウドの保存先が使用中でも、機密書類はサーバー内の既定の保存先に置く |
 | D15 | モバイルは Expo SDK 58 とし、Expo Go で起動できる構成を保つ（開発ビルドは必須にしない） |
 | D16 | カテゴリごとに公開範囲（全員 / 子供以外 / 家族 / 本人だけ）を持たせ、見られる人の上限にする。管理者・全体管理者・個別の共有にも当てはめる（処方箋は本人以外は誰も見られない）。子供はロールとは別の印で表す。文書解析はカテゴリを自動で付けない（推定した分類は書類種別に入れる） |
 | D17 | 全体管理者もテナント管理以外は操作中の1テナントの中で動く。テナントの機能は Web の「テナント管理」にだけ置き、操作中のテナントはサーバーに保存して Web とモバイルで共通にする（`X-Tenant-Id` ヘッダーは廃止） |
 | D18 | 書類の削除は完全削除（物理削除）とし、ゴミ箱は設けない。DB の行（タグ・版・コメント・通知・既読・家族の対応・閲覧ログ）、保存先のファイル（全ページ・成果物・旧版）、検索索引をまとめて消し、削除の記録も残さない。保存先に届かずファイルを消せなくても削除は成功させる（DB に無い書類のファイルは読まれない） |
+| D19 | 既定の保存先の S3 互換ストレージは、開発の構成では Garage（`dxflrs/garage`）を使う。MinIO はイメージの配布が終わったため。1 台構成（`--single-node`）で起動し、鍵とバケット `dms-cloud` は起動時に作り、`dms-onprem` はバックエンドが作る。アプリは boto3 で S3 の API だけを使うので、ほかの S3 互換のサービスにも置き換えられる |
 
 ## 22. 未決事項
 
@@ -721,7 +737,7 @@ uvicorn を複数のワーカーで起動すると、それぞれが `init_db` �
 | Q3 | OCR エンジンの最終的な選定と、日本語縦書きの精度評価 | Tesseract のまま / 通常の文書だけクラウド OCR を使う |
 | Q4 | ログの保持期間、バックアップの世代数、RTO / RPO | |
 | Q5 | 監査ログの改ざん防止の方式 | 追記専用のテーブル / ハッシュチェーン |
-| Q6 | 認証の拡張（F-34） | TOTP による多要素認証 / OIDC による SSO |
+| Q6 | 認証の拡張（F-34。OIDC による SSO と、認証サーバーのパスキーによる 2 段階認証は実装済み） | アプリ自身にも TOTP の多要素認証を持つ / SSO だけにする |
 | Q7 | スキーマ移行の仕組み | Alembic を導入する / 現在の冪等 DDL を続ける |
 | Q8 | OCR ジョブの実行方式 | Celery などのキュー / 現在のポーリング |
 | Q9 | 保管期限（F-41）を過ぎた書類の扱い（手動の削除は D18 で完全削除に決定） | 自動アーカイブ / 自動削除 |
