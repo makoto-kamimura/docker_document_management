@@ -1,0 +1,15 @@
+# Garage（S3 互換のオブジェクトストレージ）の開発用の設定。docker-compose.yml の garage が読む。
+# 1 台構成。起動時に --single-node でレイアウトを決め、--default-bucket で鍵（GARAGE_ACCESS_KEY / GARAGE_SECRET_KEY）と
+# バケット dms-cloud を作る。もう 1 つのバケット dms-onprem は、バックエンドが起動時に作る（ensure_buckets）
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+# boto3 はリージョンを指定しないと us-east-1 で署名するので合わせる
+s3_region = "us-east-1"
+api_bind_addr = "[::]:3900"
+root_domain = ".s3.garage.localhost"
