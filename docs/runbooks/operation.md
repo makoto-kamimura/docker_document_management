@@ -198,6 +198,27 @@ EXPO_PUBLIC_API_BASE_URL=http://<開発機のIP>:8000 npx expo start --port 8082
    （iOSは標準カメラでExpoが表示するQRを読むと自動でExpo Goが開く）
 3. 初回はJSバンドルの配信に少し時間がかかる。
 
+### 実機にアプリとして入れる（Expo Go / Metro なし）
+
+JS をアプリ本体に焼き込んだ**スタンドアロンアプリ**を Mac でビルドして、USB で繋いだ iPhone に直接入れる。Xcode が必要。
+
+| 項目 | 内容 |
+|---|---|
+| **bundle id / package** | [app.json](../../app/mobile/app.json) は仮で `com.example.dms`（署名には使えない）。**`app/mobile/.env` の `APP_BUNDLE_ID` に自分のリバースドメインを設定する**（例 `com.yourname.dms`）。[app.config.ts](../../app/mobile/app.config.ts) が iOS の `bundleIdentifier` と Android の `package` を上書きする。書式は [.env.example](../../app/mobile/.env.example) |
+| **API の URL** | `EXPO_PUBLIC_API_BASE_URL` はビルド時に焼き込まれる。未設定なら本番（`https://document.makoto-kamimura.com`） |
+| **ネイティブのフォルダ** | `app/mobile/ios` / `android` は `npx expo prebuild` で生成し、git 管理外 |
+
+```bash
+cd app/mobile
+cp .env.example .env                 # APP_BUNDLE_ID を自分の値にする
+npx expo prebuild --platform ios     # ios/ を生成（app.json を変えたら --clean で作り直す）
+npx expo run:ios --device --configuration Release
+```
+
+- 署名で「No profiles were found」と出たら、Xcode で `ios/app.xcworkspace` を開き、Signing & Capabilities でチームを選ぶ（またはビルドに `-allowProvisioningUpdates` を付けて xcodebuild を直接実行する）。
+- **無料の Apple ID（Personal Team）はプッシュ通知の capability を使えない**ため署名に失敗する。その場合は生成された `ios/app/app.entitlements` から `aps-environment` を消してビルドする（アプリ内通知は動く）。Personal Team で入れたアプリは約7日で起動できなくなるので、再ビルドする。
+- 初回起動で「信頼されていないデベロッパ」と出たら、iPhone の 設定 → 一般 → VPNとデバイス管理 で開発者を信頼する。
+
 ### 動作フロー
 
 1. **ログイン画面** … デモは `demo@example.com` / `demo123`、実利用はご自分のアカウントでサインイン (F-33)。

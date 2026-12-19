@@ -9,6 +9,7 @@
       "android"
     ],
     "android": {
+      "package": "com.example.dms",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#4f46e5"
@@ -27,6 +28,9 @@
       "expo-web-browser"
     ],
     "icon": "./assets/icon.png",
-    "scheme": "dms"
+    "scheme": "dms",
+    "ios": {
+      "bundleIdentifier": "com.example.dms"
+    }
   }
 }
