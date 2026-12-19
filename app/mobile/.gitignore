@@ -3,3 +3,7 @@ node_modules/
 dist/
 *.log
 .env
+
+# generated native folders (npx expo prebuild / expo run:ios で生成)
+/ios
+/android
