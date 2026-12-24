@@ -65,5 +65,10 @@ RUN set -eu; mkdir -p "$PADDLE_OCR_MODEL_DIR"; cd "$PADDLE_OCR_MODEL_DIR"; \
 
 COPY . .
 
+# 取り込んだ書類を処理するので、一般ユーザーで動かす。書き込むのは一時ファイル（/tmp）だけ
+RUN chmod -R a+rX /app && useradd --system --uid 10001 --no-create-home --home-dir /tmp worker
+ENV HOME=/tmp
+USER worker
+
 # 非同期ワーカー (Celery等) を想定。雛形では polling ワーカーを起動
 CMD ["python", "-m", "app.workers.ocr_worker"]
