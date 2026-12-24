@@ -293,7 +293,7 @@ def test_link_then_login_then_sso_only(client, idp, people):
     assert pwd_login(client, "me@family.test", "wrong").status_code == 401
     assert client.get("/api/v1/auth/me", headers=bearer(sso)).status_code == 200
     # 以前のトークン（amr なし）もパスワード扱い
-    from jose import jwt
+    import jwt
     legacy = jwt.encode({"sub": str(me.id), "role": "admin", "exp": int(time.time()) + 600},
                         settings.jwt_secret, algorithm=settings.jwt_algorithm)
     assert client.get("/api/v1/auth/me", headers=bearer(legacy)).status_code == 401

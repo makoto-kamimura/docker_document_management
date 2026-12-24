@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError
+from jwt import PyJWTError
 from sqlalchemy import ColumnElement, false, select, true
 from sqlalchemy.orm import Session
 
@@ -31,7 +31,7 @@ def get_current_user(
     try:
         payload = decode_token(token)
         user_id = uuid.UUID(payload.get("sub"))
-    except (JWTError, ValueError, TypeError):
+    except (PyJWTError, ValueError, TypeError):
         raise cred_exc
     user = db.get(User, user_id)
     if user is None:

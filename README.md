@@ -513,7 +513,7 @@ docker compose up --build
 - **SSO でログイン**: 共通の認証サーバー（OpenID Connect）でログインし、パスワードのログインと同じ JWT を発行する。仕様は、認証サーバーのリポジトリの `docs/runbooks/app-integration.md` と同じ（ほかの自作アプリと共通）。実装は `app/services/oidc.py` と `app/api/routes/sso.py`。
   - パスワードでログインしたあと、アカウントの画面で自分の SSO のアカウントを連携した人だけが使える。新しい利用者は作らない。メールアドレスの一致では自動でひも付けない。デモ用（`@example.com`）には連携できない。
   - 既定では、認証サーバーにパスキー（2 段階認証）でログインした人だけを通す（ID トークンの `amr` に `mfa`）。
-  - ID トークンは、認証サーバーの公開鍵（`jwks_uri`）で署名を確かめ、`iss`・`aud`・`exp`・`nonce` も確かめる。署名の確認は python-jose を使わず `cryptography` で行い、方式は RS256/384/512・PS256/384/512・ES256・EdDSA だけを許す。
+  - ID トークンは、認証サーバーの公開鍵（`jwks_uri`）で署名を確かめ、`iss`・`aud`・`exp`・`nonce` も確かめる。署名の確認は JWT のライブラリを使わず `cryptography` で行い、方式は RS256/384/512・PS256/384/512・ES256・EdDSA だけを許す。
   - PKCE を二重に使う（クライアント ↔ API と、API ↔ 認証サーバー）。`state`・`intent`・結果コードは DB にハッシュだけを保存し、1 回で消す。Web は `sessionStorage`、モバイルはメモリに `code_verifier` を持つ。モバイルは `expo-web-browser` でアプリ内のブラウザを開き、`dms://auth/sso`（Expo Go では `exp://…/--/auth/sso`）で戻る。
   - **SSO だけでログインする**（本人が選ぶ）: JWT の `amr` クレームに「ログインした方法」（`pwd` / `sso`）を入れ、`get_current_user` がリクエストのたびに確かめる。オンにすると、パスワードでのログインを 403 で断り、パスワードで発行したトークン（以前の `amr` のないものも）はほかの端末のものも含めて 401 になる。オンにできるのは、連携済みで SSO でログイン中の人だけ。連携を解除すると外れる。非常用に `OIDC_ALLOW_PASSWORD_FOR_SSO_ONLY=true`。
 - ロールの確認は `require_role` で行う。全体管理者は常に通す（操作中のテナントの中で）。
