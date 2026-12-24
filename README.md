@@ -490,6 +490,7 @@ docker compose up --build
 - 本番では `JWT_SECRET` や各データストアのパスワードを必ず変更すること（`.env.example` の値は開発用ダミー）。
 - 外部ストレージ連携には `STORAGE_SECRET_KEY`（保存先の認証情報を暗号化する Fernet 鍵）が要る。`backend` と `ocr-worker` に同じ値を渡す。鍵を変えると登録済みの保存先は復号できなくなる。
 - Google ドライブ連携には `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` / `GOOGLE_OAUTH_REDIRECT_URI` と、連携後に戻る `WEB_BASE_URL` が要る（手順は[運用手順書](docs/runbooks/operation.md)）。
+- API をブラウザから呼べるオリジン（CORS）は `CORS_ALLOW_ORIGINS`（カンマ区切り）で決める。空なら `WEB_BASE_URL` のオリジンだけ。Web と API を別のドメインで公開するときは設定する。
 - SSO（任意）には `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` / `PUBLIC_BASE_URL` が要る。4 つがそろわなければ SSO は無効で、画面にも出ない。細かい設定は `OIDC_REQUIRE_MFA`（既定 `true`）・`OIDC_DISPLAY_NAME`（`SSO`）・`OIDC_MOBILE_REDIRECT_PREFIXES`（`dms://,exp://`）・`OIDC_LINK_DENY_EMAIL_DOMAINS`（`example.com`）・`OIDC_ALLOW_PASSWORD_FOR_SSO_ONLY`（非常用、既定 `false`）。認証サーバーに登録するリダイレクト URI は `{PUBLIC_BASE_URL}/api/v1/auth/sso/callback`。
 
 ### 15.8 CI と Issue の対応
