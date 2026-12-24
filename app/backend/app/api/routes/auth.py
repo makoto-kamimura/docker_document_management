@@ -21,7 +21,7 @@ def login(
 ) -> dict:
     """ID/パスワード認証 (F-33)。MFA/SSO は将来拡張 (F-34)。"""
     user = db.scalar(select(User).where(User.email == form.username))
-    if not user or not verify_password(form.password, user.hashed_password):
+    if not verify_password(form.password, user.hashed_password if user else None):
         raise HTTPException(status_code=401, detail="メールアドレスまたはパスワードが不正です")
     # 「SSO だけ」の人は、パスワードが合っていても断る（パスワードが違えば上の 401 のまま。設定は漏らさない）
     if not oidc.login_method_allowed(user, "pwd"):

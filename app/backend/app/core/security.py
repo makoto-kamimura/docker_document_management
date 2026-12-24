@@ -12,7 +12,10 @@ def hash_password(password: str) -> str:
     return pwd_context.hash(password)
 
 
-def verify_password(plain: str, hashed: str) -> bool:
+def verify_password(plain: str, hashed: str | None) -> bool:
+    """hashed が None（利用者がいない）なら、いるときと同じだけの計算をしてから False を返す。"""
+    if hashed is None:
+        return pwd_context.dummy_verify()
     return pwd_context.verify(plain, hashed)
 
 
