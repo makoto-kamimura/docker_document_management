@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError
+from jwt import PyJWTError
 from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -214,7 +214,7 @@ def _bearer_user(creds: HTTPAuthorizationCredentials | None, db: Session) -> Use
     try:
         payload = decode_token(creds.credentials)
         user = db.get(User, uuid.UUID(payload.get("sub")))
-    except (JWTError, ValueError, TypeError):
+    except (PyJWTError, ValueError, TypeError):
         return None
     if user is None or not oidc.login_method_allowed(user, login_method(payload)):
         return None

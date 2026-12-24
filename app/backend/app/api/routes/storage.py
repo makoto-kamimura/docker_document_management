@@ -11,9 +11,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode, urlsplit
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
-from jose import JWTError, jwt
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -358,8 +358,8 @@ def google_callback(
     try:
         claims = jwt.decode(state, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
         if claims.get("purpose") != _STATE_PURPOSE:
-            raise JWTError("purpose")
-    except JWTError:
+            raise jwt.InvalidTokenError("purpose")
+    except jwt.PyJWTError:
         return _back_to_web("error", "連携の有効期限が切れました。もう一度お試しください")
     if error or not code:
         return _back_to_web("error", "Google での許可がキャンセルされました")
