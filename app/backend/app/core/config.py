@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +36,8 @@ class Settings(BaseSettings):
     google_oauth_redirect_uri: str = "http://localhost:8000/api/v1/storage/google/callback"
     # 連携完了後に戻す Web 管理画面の URL
     web_base_url: str = "http://localhost:5173"
+    # API をブラウザから呼ぶことを許すオリジン（カンマ区切り）。空なら web_base_url のオリジンだけ
+    cors_allow_origins: str = ""
 
     # 認証
     jwt_secret: str = "change_me_in_production"
@@ -125,6 +129,14 @@ class Settings(BaseSettings):
     seed_demo_viewer_email: str = "demo-viewer@example.com"
     seed_demo_child_email: str = "demo-child@example.com"
     seed_demo_group_name: str = "デモ家族"
+
+    @property
+    def cors_origins(self) -> list[str]:
+        origins = [o.strip().rstrip("/") for o in self.cors_allow_origins.split(",") if o.strip()]
+        if origins:
+            return origins
+        web = urlsplit(self.web_base_url)
+        return [f"{web.scheme}://{web.netloc}"]
 
 
 settings = Settings()

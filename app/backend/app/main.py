@@ -39,8 +39,9 @@ app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # 本番では限定すること
-    allow_credentials=True,
+    allow_origins=settings.cors_origins,
+    # 認証は Authorization ヘッダーで行い、Cookie は使わない
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
