@@ -57,15 +57,17 @@
 1. `main` から `claude/issue-<番号>-<英小文字とハイフンの短い名前>` のブランチを作る。
 2. `bug` は、報告された動作を確かめる**失敗するテスト**を先に書き、失敗することを確かめる。テストの場所：
    API は `app/backend/tests/`（pytest。SQLite で動く）。
-   Web とモバイルにはテストの仕組みがないので、型チェックとビルドで確かめる（テストの仕組みは足さない）。
+   Web は `app/web/src/**/*.test.{ts,tsx}`、モバイルは `app/mobile/src/**/*.test.ts`（どちらも Vitest。テストは対象のファイルの隣に置く）。モバイルのテストは画面を描かず、計算・通信・保存の部品だけを確かめる。
+   Web とモバイルで同じ内容を保つファイルは、両方を同じように直す（`app/mobile/src/sameAsWeb.test.ts` が確かめる）。
+   見た目だけの変更など、テストで書けないものは、型チェックとビルドで確かめ、その旨を PR に書く。
 3. 直す。仕様と違う直し方をしない。
 4. `feature` は、同じ PR で `README.md`（仕様書）を直す：関係する節の仕様を書き換え、第21章の決定事項に `D<次の番号>` を足す。目次・節の番号を変えたら、番号を含むリンクも直す。
 5. 確かめる（すべて通るまで直す。手元で動かせないものは、PR の CI の結果で確かめる）。
 
    ```bash
    cd app/backend && pip install -r requirements-dev.txt && python -m pytest -q
-   cd app/web && npm ci && npm run build   # tsc と vite build
-   cd app/mobile && npm ci && npx tsc --noEmit   # モバイルを変えたとき
+   cd app/web && npm ci && npm test && npm run build   # ビルドは tsc と vite build
+   cd app/mobile && npm ci && npx tsc --noEmit && npm test   # モバイルを変えたとき
    ```
 
 6. コミットする。コミットメッセージは、このリポジトリの形（Conventional Commits の接頭辞 + 日本語（例 `fix(web): …`）。`git log` で確かめる）にそろえる。例：`fix(web): 検索の結果が 0 件のときに案内を出す`
