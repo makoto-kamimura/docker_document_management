@@ -370,7 +370,7 @@ OCR 本文から、次をルールベースで判定する。外部サービス�
 
 | フェーズ | 内容 | 状態 |
 |---|---|---|
-| 0 | 基盤・環境構築（Docker Compose、DB・検索・ストレージ） | 一部完了（CI/CD・インフラ・TLS は未着手） |
+| 0 | 基盤・環境構築（Docker Compose、DB・検索・ストレージ） | 一部完了（CI は導入済み（[15.8節](#158-ci-と-issue-の対応)）。デプロイの自動化・インフラ・TLS は未着手） |
 | 1 | 認証・ユーザー / 権限管理 | 完了（2 段階認証は SSO の認証サーバーのパスキーで行う。F-34） |
 | 2 | 撮影・取り込み | 完了（指写りの検出を除く） |
 | 3 | ドキュメント化・OCR・保存 | 完了 |
@@ -486,7 +486,8 @@ docker compose up --build
 ### 15.7 設定とシークレット
 
 - 各環境の設定は `*.env.example` をコピーして `.env` を作成する（`.env` は `.gitignore` 済みでコミットされない）。
-  - `platform/.env`（compose 用）, `app/web/.env`（Web 用）, `app/backend/.env`（API 単体起動時）。
+  - `platform/.env`（compose 用）, `app/web/.env`（Web 用）, `app/backend/.env`（API 単体起動時）, `app/mobile/.env`（モバイル用）。
+- モバイルの Bundle ID（iOS）とパッケージ名（Android）は、`app/mobile/.env` の `APP_BUNDLE_ID` で上書きする。未設定なら `app.json` の仮の値（`com.example.dms`）になり、実機ビルドの署名には使えない。
 - 本番では `JWT_SECRET` や各データストアのパスワードを必ず変更すること（`.env.example` の値は開発用ダミー）。
 - 外部ストレージ連携には `STORAGE_SECRET_KEY`（保存先の認証情報を暗号化する Fernet 鍵）が要る。`backend` と `ocr-worker` に同じ値を渡す。鍵を変えると登録済みの保存先は復号できなくなる。
 - Google ドライブ連携には `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` / `GOOGLE_OAUTH_REDIRECT_URI` と、連携後に戻る `WEB_BASE_URL` が要る（手順は[運用手順書](docs/runbooks/operation.md)）。
