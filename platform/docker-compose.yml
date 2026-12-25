@@ -1,7 +1,7 @@
 services:
   # ---- データストア ----
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     container_name: dms-postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-dms}

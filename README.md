@@ -461,7 +461,7 @@ docker_document_management/
 
 | サービス | イメージ / Dockerfile | ポート | 役割 |
 |---|---|---|---|
-| `postgres` | `postgres:16-alpine` | 5432 | メタデータ・ユーザー・通知・ログ |
+| `postgres` | `postgres:16.16-alpine3.24` | 5432 | メタデータ・ユーザー・通知・ログ |
 | `opensearch` | `dockerfiles/opensearch.Dockerfile`（2.13.0 + kuromoji） | 9200 | 全文検索索引 |
 | `garage` | `dxflrs/garage`（設定は `garage.toml`） | 3900 | S3 互換のオブジェクトストレージ。1 台構成で起動し、鍵とバケットを自動で作る |
 | `backend` | `dockerfiles/backend.Dockerfile` | 8000 | REST API（`/api/v1`） |

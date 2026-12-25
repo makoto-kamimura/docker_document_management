@@ -12,7 +12,7 @@ COPY . .
 RUN npm run build
 
 # ---- Serve stage ----
-FROM nginx:alpine
+FROM nginx:1.30-alpine
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 # SPA ルーティング: 存在しないパスは index.html にフォールバック
