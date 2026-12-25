@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+import math
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -6,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.security import create_access_token, verify_password
 from app.services import oidc
+from app.services.login_throttle import LoginThrottle
 from app.db.session import get_db
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -16,13 +19,26 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/login")
 def login(
+    request: Request,
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ) -> dict:
     """ID/パスワード認証 (F-33)。MFA/SSO は将来拡張 (F-34)。"""
     user = db.scalar(select(User).where(User.email == form.username))
+    # 接続元は、前段のプロキシが付ける X-Real-IP を使う（プロキシがなければ直接の接続元）
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else None)
+    throttle = LoginThrottle(user.id if user else None, form.username, ip)
+    wait = throttle.retry_after()
+    if wait is not None:
+        raise HTTPException(
+            status_code=429,
+            detail=f"ログインの失敗が続いています。{math.ceil(wait / 60)}分ほど待ってから、もう一度お試しください",
+            headers={"Retry-After": str(wait)},
+        )
     if not verify_password(form.password, user.hashed_password if user else None):
+        throttle.fail()
         raise HTTPException(status_code=401, detail="メールアドレスまたはパスワードが不正です")
+    throttle.succeed()
     # 「SSO だけ」の人は、パスワードが合っていても断る（パスワードが違えば上の 401 のまま。設定は漏らさない）
     if not oidc.login_method_allowed(user, "pwd"):
         raise HTTPException(
