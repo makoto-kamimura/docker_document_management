@@ -502,8 +502,8 @@ docker compose up --build
 | ジョブ | 内容 |
 |---|---|
 | `backend` | Python 3.12 で `pip install -r requirements-dev.txt` → `pytest`（SQLite） |
-| `web` | Node 24 で `npm ci` → `npm run build`（`tsc` と `vite build`） |
-| `mobile` | Node 24 で `npm ci` → `tsc --noEmit` |
+| `web` | Node 24 で `npm ci` → `npm test`（Vitest） → `npm run build`（`tsc` と `vite build`） |
+| `mobile` | Node 24 で `npm ci` → `tsc --noEmit` → `npm test`（Vitest。画面は描かない） |
 | `automation-guard` | AI エージェントの PR（ブランチ `claude/`）だけ。認証・スキーマ・依存・`platform/`・`.github/`・`docs/automation/` などに触れていたら落とす（`automation-guard.yml`。`pull_request_target` で `main` の定義のまま動かし、PR のコードは取り出さない） |
 
 不具合・要望は GitHub の Issue で受け付ける（`.github/ISSUE_TEMPLATE/` のテンプレートを使う）。運用者が Issue にラベル `ai-fix` を付けるか、所有者が自分で Issue を立てると、Claude Code のルーティンが内容を分析し、仕様と違う動作や仕様にない要望なら修正の下書きの PR を作る（仕様どおりの動作などはコメントで答える）。マージは運用者が行う。手順は [docs/automation/](docs/automation/README.md) にある。脆弱性は Issue に書かず、GitHub の非公開の報告（Security → Report a vulnerability）で送ってほしい（ルーティンは脆弱性と読める Issue には何も書かない）。
