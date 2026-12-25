@@ -254,6 +254,59 @@ export async function downloadPdf(id: string, kind: PdfKind, title: string): Pro
   URL.revokeObjectURL(url);
 }
 
+// ---- 閲覧記録 (F-30, F-31) ----
+
+// 書類の削除は記録しない（書類と一緒に記録も消える）ので、選択肢に出さない
+export type LogAction = "view" | "download" | "print" | "edit";
+export const LOG_ACTION_LABEL: Record<LogAction, string> = {
+  view: "閲覧",
+  download: "ダウンロード",
+  print: "印刷",
+  edit: "編集",
+};
+
+export interface AccessLogRead {
+  id: string;
+  operated_at: string;
+  action: LogAction;
+  document_id: string;
+  document_title: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+}
+
+export interface LogFilter {
+  q?: string;
+  action?: LogAction;
+  since?: string; // この日時から（含む）
+  until?: string; // この日時まで（含まない）
+}
+
+export async function listLogs(
+  params: LogFilter & { limit?: number; offset?: number },
+): Promise<{ total: number; items: AccessLogRead[] }> {
+  const { data } = await api.get("/logs", { params });
+  return data;
+}
+
+export async function exportLogs(filter: LogFilter): Promise<void> {
+  const r = await api.get("/logs/export", {
+    params: { ...filter, utc_offset: -new Date().getTimezoneOffset() },
+    responseType: "blob",
+  });
+  const now = new Date();
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("");
+  const url = URL.createObjectURL(r.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `閲覧記録_${day}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 // ---- ユーザー・権限のマスタ管理 (F-35, F-38) ----
 
 export type Role = "super_admin" | "admin" | "registrar" | "viewer";

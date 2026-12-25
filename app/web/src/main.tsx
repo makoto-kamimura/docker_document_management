@@ -19,6 +19,7 @@ import { GroupsPage } from "./pages/GroupsPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { StoragePage } from "./pages/StoragePage";
 import { CategoriesPage } from "./pages/CategoriesPage";
+import { LogsPage } from "./pages/LogsPage";
 import { SsoCompletePage } from "./pages/SsoCompletePage";
 import { SsoSection } from "./components/SsoSection";
 import {
@@ -42,6 +43,7 @@ import {
   IoPricetagsOutline,
   IoSearchOutline,
   IoServerOutline,
+  IoTimeOutline,
 } from "react-icons/io5";
 import { MeProvider, useMe } from "./me";
 import { UnreadProvider, useUnread } from "./unread";
@@ -101,6 +103,7 @@ const NAV: NavItem[] = [
   { to: "/groups", icon: IoPricetagsOutline, label: "グループ管理", adminOnly: true },
   { to: "/categories", icon: IoFolderOutline, label: "カテゴリ管理", adminOnly: true },
   { to: "/storage", icon: IoServerOutline, label: "保存先", adminOnly: true },
+  { to: "/logs", icon: IoTimeOutline, label: "閲覧記録", adminOnly: true },
   { to: "/tenants", icon: IoBusinessOutline, label: "テナント管理", superOnly: true },
 ];
 
@@ -375,6 +378,18 @@ function App() {
                   <RequireAdmin>
                     <Shell title="保存先" description="書類の画像・PDF の保存先を選びます（Cloudflare R2 / Google ドライブ / Synology NAS）">
                       <StoragePage />
+                    </Shell>
+                  </RequireAdmin>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/logs"
+              element={
+                <RequireAuth>
+                  <RequireAdmin>
+                    <Shell title="閲覧記録" description="書類をいつ・誰が見たか、ダウンロード・印刷・編集したかを調べます">
+                      <LogsPage />
                     </Shell>
                   </RequireAdmin>
                 </RequireAuth>
