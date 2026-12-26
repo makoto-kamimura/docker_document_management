@@ -20,6 +20,7 @@ import {
   DEFAULT_ICON,
   categoryColor,
 } from "../categoryStyle";
+import { Loading } from "../components/Loading";
 
 const VISIBILITIES: CategoryVisibility[] = ["everyone", "adults", "family", "owner"];
 
@@ -217,12 +218,7 @@ export function CategoriesPage() {
   }
 
   if (loading) {
-    return (
-      <div className="state">
-        <div className="spinner" />
-        <p>読み込み中…</p>
-      </div>
-    );
+    return <Loading />;
   }
 
   return (

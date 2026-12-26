@@ -31,8 +31,8 @@ def get_current_user(
     try:
         payload = decode_token(token)
         user_id = uuid.UUID(payload.get("sub"))
-    except (PyJWTError, ValueError, TypeError):
-        raise cred_exc
+    except (PyJWTError, ValueError, TypeError) as exc:
+        raise cred_exc from exc
     user = db.get(User, user_id)
     if user is None:
         raise cred_exc

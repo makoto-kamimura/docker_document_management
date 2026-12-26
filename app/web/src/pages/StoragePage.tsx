@@ -13,6 +13,7 @@ import {
   type StorageOverview,
   type StoragePreset,
 } from "../api/client";
+import { Loading } from "../components/Loading";
 
 type ManualPreset = Exclude<StoragePreset, "gdrive">;
 
@@ -259,12 +260,7 @@ export function StoragePage() {
     });
 
   if (loading) {
-    return (
-      <div className="state">
-        <div className="spinner" />
-        <p>読み込み中…</p>
-      </div>
-    );
+    return <Loading />;
   }
   if (!overview) return <div className="login-error">{error ?? "保存先の取得に失敗しました。"}</div>;
 

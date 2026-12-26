@@ -39,6 +39,7 @@ import {
 import { DocThumb, ViewerModal } from "../components/DocViewer";
 import { DeadlineChip, FamilyModal, ImportanceBadge } from "../components/FamilyPanel";
 import { useMe } from "../me";
+import { Loading } from "../components/Loading";
 
 const OCR_LABEL: Record<string, { text: string; cls: string }> = {
   done: { text: "完了", cls: "badge-done" },
@@ -132,12 +133,7 @@ export function DocumentsPage() {
   }
 
   if (loading) {
-    return (
-      <div className="state">
-        <div className="spinner" />
-        <p>読み込み中…</p>
-      </div>
-    );
+    return <Loading />;
   }
 
   if (error) {
@@ -514,7 +510,7 @@ function VersionsModal({ doc, onClose }: { doc: DocumentRead; onClose: () => voi
         </p>
         {error && <div className="login-error">{error}</div>}
         {loading ? (
-          <div className="state"><div className="spinner" /></div>
+          <Loading label="" />
         ) : versions.length === 0 ? (
           <p style={{ color: "var(--text-subtle)" }}>
             差し替え履歴はありません。APIで差し替え（新バージョン登録）すると履歴が残ります。
@@ -610,9 +606,7 @@ function PermissionsModal({ doc, onClose }: { doc: DocumentRead; onClose: () => 
 
         {error && <div className="login-error">{error}</div>}
         {loading ? (
-          <div className="state">
-            <div className="spinner" />
-          </div>
+          <Loading label="" />
         ) : (
           <div className="acl-list">
             {users

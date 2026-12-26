@@ -18,6 +18,7 @@ import {
 } from "react-icons/io5";
 import { FamilyModal } from "../components/FamilyPanel";
 import { ViewerModal } from "../components/DocViewer";
+import { Loading } from "../components/Loading";
 
 // 種類ごとのアイコン（モバイルと同じ）
 const KIND_ICON: Record<NotificationKind, IconType> = {
@@ -74,7 +75,7 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
   }
 
   if (loading) {
-    return <div className="state"><div className="spinner" /><p>読み込み中…</p></div>;
+    return <Loading />;
   }
 
   return (

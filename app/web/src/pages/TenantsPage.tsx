@@ -13,6 +13,7 @@ import {
   type User,
 } from "../api/client";
 import { useMe } from "../me";
+import { Loading } from "../components/Loading";
 
 // テナント（データ分離の単位）の管理。全体管理者のみ表示される。
 // テナントをまたぐ操作（作成・変更・削除、操作するテナントの切り替え、メンバーの移動）はこの画面にだけある。
@@ -93,12 +94,7 @@ export function TenantsPage() {
   }
 
   if (loading) {
-    return (
-      <div className="state">
-        <div className="spinner" />
-        <p>読み込み中…</p>
-      </div>
-    );
+    return <Loading />;
   }
 
   return (
@@ -265,9 +261,7 @@ function MembersModal({
         <p style={{ color: "var(--text-muted)", marginTop: -4 }}>{tenant.name}</p>
 
         {loading ? (
-          <div className="state">
-            <div className="spinner" />
-          </div>
+          <Loading label="" />
         ) : (
           <div className="acl-list">
             {members.length === 0 && <p style={{ color: "var(--text-subtle)" }}>メンバーがいません。</p>}

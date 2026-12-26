@@ -228,7 +228,7 @@ def create_document(
         # 端末側はオフライン時と同じく送信待ちに残し、あとで再送する
         raise HTTPException(
             status_code=503, detail=f"保存先に書き込めませんでした。時間をおいて再送してください（{exc}）"
-        )
+        ) from exc
     doc.storage_key = first_key  # 暫定プレビュー（ワーカーが preview.jpg を生成後はそちら優先）
     db.add(doc)
     db.commit()
@@ -317,8 +317,8 @@ def get_document_pdf(
     key = f"{doc.id}/document.pdf"  # ocr_worker.document_pdf_key と同一規則
     try:
         data = storage.get_object(doc, key)
-    except Exception:
-        raise HTTPException(status_code=404, detail="電子資料PDFはまだ生成されていません")
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail="電子資料PDFはまだ生成されていません") from exc
 
     db.add(AccessLog(document_id=doc.id, user_id=user.id, action=Action.download))
     db.commit()
@@ -393,7 +393,7 @@ def update_document(
         except storage.StorageError as exc:
             raise HTTPException(
                 status_code=503, detail=f"保存先を移せないため機密度を変更できません（{exc}）"
-            )
+            ) from exc
         doc.sensitivity = data["sensitivity"]
         doc.storage_location = location
         doc.storage_backend_id = backend_id
@@ -484,8 +484,8 @@ def get_page_content(
         try:
             data = storage.get_object(doc, f"{doc.id}/pages/{index:03d}")
             return Response(content=data, media_type=_media_type(doc.file_format))
-        except Exception:
-            raise HTTPException(status_code=404, detail="ページ画像が見つかりません")
+        except Exception as exc:
+            raise HTTPException(status_code=404, detail="ページ画像が見つかりません") from exc
 
 
 @router.post("/{doc_id}/print-log", status_code=204)
@@ -567,11 +567,10 @@ def create_version(
                 f.file.read(), f.content_type or "application/octet-stream",
             )
         # ワーカーは `{id}/pages/{i}` を読むため、新バージョンを現行ページとして配置し直す
-        pages = []
-        for i in range(len(files)):
-            pages.append(
-                storage.get_object(doc, f"{doc.id}/v{new_version}/pages/{i:03d}")
-            )
+        pages = [
+            storage.get_object(doc, f"{doc.id}/v{new_version}/pages/{i:03d}")
+            for i in range(len(files))
+        ]
         for i, data in enumerate(pages):
             storage.put_object(
                 doc, f"{doc.id}/pages/{i:03d}", data, "application/octet-stream"
@@ -580,7 +579,7 @@ def create_version(
     except storage.StorageError as exc:
         raise HTTPException(
             status_code=503, detail=f"保存先に書き込めませんでした。時間をおいて再送してください（{exc}）"
-        )
+        ) from exc
 
     doc.version = new_version
     doc.page_count = len(files)
