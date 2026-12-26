@@ -1,6 +1,5 @@
 :root {
   /* カラートークン */
-  --bg: #0f172a;
   --surface: #ffffff;
   --surface-2: #f8fafc;
   --surface-3: #f1f5f9;
@@ -781,16 +780,6 @@ tbody tr:hover {
 .acl-user span {
   font-size: 12px;
   color: var(--text-subtle);
-}
-
-/* 未読/既読バッジ (F-32) */
-.badge-unread {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-.badge-read {
-  background: var(--surface-3);
-  color: var(--text-muted);
 }
 
 /* 一覧バー（未読/重要/期限のフィルタ・リスト/サムネイル切替） */
