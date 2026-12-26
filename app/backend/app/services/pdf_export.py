@@ -143,12 +143,6 @@ def binarize_pdf_images(pdf_bytes: bytes, binarize) -> bytes:
         return buf.getvalue()
 
 
-def build_searchable_pdf(image_bytes: bytes, lang: str = "jpn+eng", dpi: int = 300) -> bytes:
-    """撮影画像（1枚）から検索可能PDFを生成する (F-14)。"""
-    pdf, _ = build_searchable_pdf_from_images([image_bytes], lang, dpi)
-    return pdf
-
-
 def build_searchable_pdf_from_images(
     images: list[bytes], lang: str = "jpn+eng", dpi: int = 300
 ) -> tuple[bytes, str]:

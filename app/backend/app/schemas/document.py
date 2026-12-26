@@ -7,15 +7,6 @@ from app.models.category import CategoryVisibility
 from app.models.document import StorageLocation, Sensitivity, OcrStatus
 
 
-class DocumentCreate(BaseModel):
-    title: str
-    category_id: uuid.UUID | None = None
-    document_type: str | None = None
-    sensitivity: Sensitivity = Sensitivity.internal
-    tags: list[str] = []
-    retention_until: date | None = None
-
-
 class DocumentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

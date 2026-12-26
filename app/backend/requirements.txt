@@ -31,7 +31,6 @@ boto3==1.34.140
 cryptography>=42
 
 # --- OCR / 画像 / PDF ---
-pytesseract==0.3.10
 opencv-python-headless==4.10.0.84
 # 取り込んだ PDF の中の画像も pikepdf 経由で解読するため、画像の解読器の脆弱性が直った版にする
 Pillow==13.0.0
@@ -41,5 +40,5 @@ ocrmypdf==16.4.1
 pikepdf==8.15.1
 
 # --- 要約 / PDF生成 ---
-httpx==0.27.0          # Dify API 呼び出し
-reportlab==4.2.2       # 要約PDF生成（日本語CIDフォント内蔵）
+httpx==0.27.0          # 認証サーバー（OIDC）・外部ストレージ・通知などの API 呼び出し
+reportlab==4.2.2       # OCR テキストの PDF 生成（日本語CIDフォント内蔵）

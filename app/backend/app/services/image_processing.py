@@ -178,12 +178,6 @@ def _compute_quality(gray: np.ndarray) -> dict:
     }
 
 
-def scan_page(image_bytes: bytes, mode: str = MODE_COLOR) -> tuple[bytes, dict]:
-    """1ページ分の画像をスキャン処理し、(処理後JPEG/PNGバイト, 品質dict) を返す。"""
-    out, quality, _ = scan_page_with_ocr_source(image_bytes, mode)
-    return out, quality
-
-
 def scan_page_with_ocr_source(
     image_bytes: bytes, mode: str = MODE_COLOR
 ) -> tuple[bytes, dict, bytes | None]:

@@ -1,6 +1,6 @@
 """OCR の精度評価（文字誤り率 CER・処理時間・メモリ）。
 
-実際の処理（image_processing.scan_page → pdf_export の ocrmypdf/Tesseract → ocr_text の後処理、
+実際の処理（image_processing.scan_page_with_ocr_source → pdf_export の ocrmypdf/Tesseract → ocr_text の後処理、
 paddle_ocr の PaddleOCR）を、方式ごとに流して比べる。
 
 使い方（ocr-worker イメージに CJK フォントと rapidocr を足したイメージで実行する。
