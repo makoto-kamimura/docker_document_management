@@ -27,6 +27,7 @@ import {
   IoPricetagOutline,
 } from "react-icons/io5";
 import { useMe } from "../me";
+import { Loading } from "./Loading";
 
 function fmtDateTime(iso: string) {
   return new Date(iso).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -120,7 +121,7 @@ export function FamilyPanel({ docId, onChanged }: { docId: string; onChanged?: (
   }
 
   if (!status) {
-    return message ? <div className="login-error">{message}</div> : <div className="state"><div className="spinner" /></div>;
+    return message ? <div className="login-error">{message}</div> : <Loading label="" />;
   }
   const ins = status.insight;
   const myId = me?.id;

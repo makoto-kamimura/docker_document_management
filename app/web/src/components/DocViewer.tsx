@@ -12,6 +12,7 @@ import {
   IoTrashOutline,
 } from "react-icons/io5";
 import { api, getDocument, logPrint, downloadPdf, type PdfKind } from "../api/client";
+import { Loading } from "./Loading";
 
 // 認証付きで画像を取得し objectURL にする（アンマウント/切替時に revoke）
 function useAuthedObjectUrl(path: string): string | null {
@@ -136,7 +137,7 @@ export function ViewerModal({
           {url ? (
             <img className="viewer-img" src={url} alt="" style={{ transform: `scale(${zoom})` }} />
           ) : (
-            <div className="state"><div className="spinner" /></div>
+            <Loading label="" />
           )}
         </div>
         <div className="viewer-nav">

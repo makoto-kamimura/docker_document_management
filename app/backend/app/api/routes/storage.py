@@ -136,7 +136,7 @@ def _encrypt(secret: dict) -> str:
     try:
         return encrypt_json(secret)
     except SecretKeyMissing as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _run_test(db: Session, backend: StorageBackend) -> tuple[bool, str | None]:
@@ -232,7 +232,7 @@ def update_backend(
             try:
                 current = decrypt_json(backend.secret_encrypted)
             except SecretKeyMissing as exc:
-                raise HTTPException(status_code=400, detail=str(exc))
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
             backend.secret_encrypted = _encrypt({**current, **_clean(payload.secret, secret_keys)})
     db.commit()
     db.refresh(backend)

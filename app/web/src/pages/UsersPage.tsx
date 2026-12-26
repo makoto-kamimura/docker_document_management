@@ -12,6 +12,7 @@ import {
   type Role,
 } from "../api/client";
 import { useMe } from "../me";
+import { Loading } from "../components/Loading";
 
 // ユーザー・権限のマスタ管理 (F-35, F-38)。操作中のテナントのユーザーだけを扱う
 // （全体管理者も同じ。テナント間の移動はテナント管理で行う）
@@ -32,12 +33,15 @@ export function UsersPage() {
     reload().finally(() => setLoading(false));
   }, []);
 
+  function replace(updated: User) {
+    setUsers((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+  }
+
   const admins = users.filter((u) => u.role === "admin");
 
   async function changeRole(u: User, role: Role) {
     try {
-      const updated = await updateUser(u.id, { role });
-      setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
+      replace(await updateUser(u.id, { role }));
     } catch (e: any) {
       alert(errMsg(e, "ロールの変更に失敗しました。"));
     }
@@ -46,8 +50,7 @@ export function UsersPage() {
   // 子供の印。公開範囲が「子供以外」のカテゴリの書類が見えなくなる
   async function changeChild(u: User, isChild: boolean) {
     try {
-      const updated = await updateUser(u.id, { is_child: isChild });
-      setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
+      replace(await updateUser(u.id, { is_child: isChild }));
     } catch (e: any) {
       alert(errMsg(e, "子供の設定の変更に失敗しました。"));
     }
@@ -58,7 +61,7 @@ export function UsersPage() {
     if (!next || next === u.name) return;
     try {
       const updated = await updateUser(u.id, { name: next });
-      setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
+      replace(updated);
       if (me?.id === u.id) setMe({ ...me, name: updated.name }); // サイドバーの名前も変える
     } catch (e: any) {
       alert(errMsg(e, "名前の変更に失敗しました。"));
@@ -87,12 +90,7 @@ export function UsersPage() {
   }
 
   if (loading) {
-    return (
-      <div className="state">
-        <div className="spinner" />
-        <p>読み込み中…</p>
-      </div>
-    );
+    return <Loading />;
   }
 
   return (

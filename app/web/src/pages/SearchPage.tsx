@@ -4,6 +4,7 @@ import { listDocuments, searchDocuments, type DocumentRead, type SearchHit } fro
 import { CategoryIcon } from "../categoryStyle";
 import { DocThumb, ViewerModal } from "../components/DocViewer";
 import { buildLocalIndex, filterLocally, LOCAL_FIELD_LABEL } from "../localSearch";
+import { Loading } from "../components/Loading";
 
 const MATCH_LABEL: Record<string, string> = {
   ocr_text: "本文",
@@ -90,10 +91,7 @@ export function SearchPage() {
       </form>
 
       {loading && (
-        <div className="state">
-          <div className="spinner" />
-          <p>検索中…</p>
-        </div>
+        <Loading label="検索中…" />
       )}
 
       {!loading && error && (

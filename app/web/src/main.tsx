@@ -47,6 +47,7 @@ import {
 } from "react-icons/io5";
 import { MeProvider, useMe } from "./me";
 import { UnreadProvider, useUnread } from "./unread";
+import { Loading } from "./components/Loading";
 import "./index.css";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -55,15 +56,6 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
   return <>{children}</>;
-}
-
-function Loading() {
-  return (
-    <div className="state">
-      <div className="spinner" />
-      <p>読み込み中…</p>
-    </div>
-  );
 }
 
 // テナント管理者 or 全体管理者

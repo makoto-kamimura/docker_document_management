@@ -13,6 +13,7 @@ import {
   type User,
 } from "../api/client";
 import { IoPeopleOutline } from "react-icons/io5";
+import { Loading } from "../components/Loading";
 
 // グループのマスタ管理 (F-36 自動共有の単位)
 export function GroupsPage() {
@@ -60,12 +61,7 @@ export function GroupsPage() {
   }
 
   if (loading) {
-    return (
-      <div className="state">
-        <div className="spinner" />
-        <p>読み込み中…</p>
-      </div>
-    );
+    return <Loading />;
   }
 
   return (
@@ -181,9 +177,7 @@ function MembersModal({ group, onClose }: { group: Group; onClose: () => void })
         <p style={{ color: "var(--text-muted)", marginTop: -4 }}>{group.name}</p>
 
         {loading ? (
-          <div className="state">
-            <div className="spinner" />
-          </div>
+          <Loading label="" />
         ) : (
           <>
             <div className="section-title" style={{ marginTop: 8 }}>所属メンバー（{members.length}）</div>

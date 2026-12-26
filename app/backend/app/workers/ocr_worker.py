@@ -6,8 +6,11 @@
 """
 
 import json
+import subprocess
+import tempfile
 import time
 import uuid
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -79,6 +82,21 @@ def _paddle_pages(text: str, sources: list[bytes]) -> tuple[str, list[str]]:
     return "\f".join(pages), engines
 
 
+def _pdf_preview(pdf: bytes) -> bytes:
+    """PDF の 1 ページ目を JPEG にする（poppler）。作れなければ空（document.pdf を返す側で対応する）。"""
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            source, preview = Path(tmp, "in.pdf"), Path(tmp, "pv.jpg")
+            source.write_bytes(pdf)
+            subprocess.run(
+                ["pdftoppm", "-jpeg", "-r", "120", "-singlefile", source, preview.with_suffix("")],
+                check=True,
+            )
+            return preview.read_bytes() if preview.exists() else b""
+    except Exception:
+        return b""
+
+
 def _process_document(doc: Document) -> tuple[str, bytes, bytes, dict]:
     """ドキュメントを処理し (ocr_text, document_pdf, preview_jpeg, quality) を返す。"""
     pages = _load_pages(doc)
@@ -88,23 +106,7 @@ def _process_document(doc: Document) -> tuple[str, bytes, bytes, dict]:
     # 既存PDFの取込 (F-10): 1ファイルでPDFのとき
     if doc.file_format == "pdf" and len(pages) == 1:
         pdf_bytes, text = pdf_export.build_searchable_pdf_from_pdf(pages[0], settings.ocr_lang)
-        # プレビューは元PDF1ページ目を画像化（poppler）。失敗時は document.pdf を返す側で対応。
-        preview = b""
-        try:
-            import tempfile, os, subprocess
-            with tempfile.TemporaryDirectory() as tmp:
-                ip = os.path.join(tmp, "in.pdf")
-                open(ip, "wb").write(pages[0])
-                subprocess.run(
-                    ["pdftoppm", "-jpeg", "-r", "120", "-singlefile", ip, os.path.join(tmp, "pv")],
-                    check=True,
-                )
-                pv = os.path.join(tmp, "pv.jpg")
-                if os.path.exists(pv):
-                    preview = open(pv, "rb").read()
-        except Exception:
-            preview = b""
-        return text, pdf_bytes, preview, {"warnings": [], "page_count": 1, "source": "pdf"}
+        return text, pdf_bytes, _pdf_preview(pages[0]), {"warnings": [], "page_count": 1, "source": "pdf"}
 
     # 画像ページ: スキャン処理 → 統合PDF
     mode = _read_mode(doc)
