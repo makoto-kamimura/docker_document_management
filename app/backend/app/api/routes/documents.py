@@ -14,14 +14,14 @@ from app.models.category import CategoryVisibility
 from app.models.document import Document, Sensitivity, OcrStatus
 from app.models.document_permission import DocumentPermission, PermissionLevel
 from app.models.document_tag import DocumentTag
-from app.models.family import DocumentAction, DocumentComment, DocumentInsight, Notification
+from app.models.family import DocumentInsight, DocumentMark
 from app.models.document_version import DocumentVersion
 from app.models.read_receipt import DocumentReadReceipt
 from app.models.user import User
 from app.schemas.document import DocumentDetail, DocumentRead, DocumentUpdate, VersionRead
 from app.schemas.acl import PermissionRead, PermissionUpsert
 from app.schemas.read import ReadReceiptRead
-from app.services import categories, family, storage, pdf_export, search
+from app.services import categories, deletion, family, storage, pdf_export, search
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -97,6 +97,8 @@ def _decorate(db: Session, docs: list, user: User) -> list:
         d.is_read = (d.id, user.id) in reads
         d.tags = tags.get(d.id, [])
         ins = insights.get(d.id)
+        d.is_flyer = bool(cat and cat.is_flyer)
+        d.auto_delete_on = family.auto_delete_on(cat, ins)
         d.importance = ins.importance if ins else None
         d.deadline = ins.deadline if ins else None
         d.event_date = ins.event_date if ins else None
@@ -375,11 +377,14 @@ def update_document(
     ensure_can_access(db, doc, user, PermissionLevel.edit)
 
     data = payload.model_dump(exclude_unset=True)
+    flyer_changed = False
     if "title" in data and data["title"] is not None:
         doc.title = data["title"]
     if "category_id" in data:
         category = categories.load_in_tenant(db, data["category_id"], doc.tenant_id)
+        flyer_before = family.flyer_category(db, doc) is not None
         doc.category_id = category.id if category else None
+        flyer_changed = flyer_before != bool(category and category.is_flyer)
     if "document_type" in data:
         doc.document_type = data["document_type"]
     if "retention_until" in data:
@@ -418,17 +423,11 @@ def update_document(
     db.refresh(doc)
     if cleanup_old_storage is not None:
         cleanup_old_storage()
-    if ocr_changed:  # OCR を手直ししたら重要度・期限も解析し直す（手動修正済みの解析結果は保持）
+    # OCR を手直しした・チラシのカテゴリに出し入れしたら、重要度・期限も解析し直す（手動修正済みの解析結果は保持）
+    if ocr_changed or (flyer_changed and doc.ocr_status == OcrStatus.done):
         family.apply_analysis(db, doc, doc.ocr_text)
     _reindex(db, doc)
     return _decorate(db, [doc], user)[0]
-
-
-# 書類と一緒に消す行。タグ・版・閲覧ログには ON DELETE CASCADE が無いため、すべて明示的に消す
-_DOCUMENT_ROWS = (
-    DocumentTag, DocumentVersion, AccessLog, DocumentPermission, DocumentReadReceipt,
-    DocumentInsight, DocumentAction, DocumentComment, Notification,
-)
 
 
 @router.delete("/{doc_id}", status_code=204)
@@ -439,23 +438,16 @@ def delete_document(
 ):
     """書類を完全に削除する（F-37 の削除権限, D18）。元に戻せない。
 
-    所有者・管理者・削除可(delete)を付与された人だけ（公開範囲の上限も効く）。タグ・版・コメント・
-    通知・既読・家族の対応・閲覧ログの行も消して commit してから、保存先のファイル（全ページ・成果物・
-    旧版）と検索索引を消す。ファイルを消せなくても削除は成功させる（DB に無い書類のファイルは読まれない）。
+    所有者・管理者・削除可(delete)を付与された人だけ（公開範囲の上限も効く）。タグ・版・コメント・印・
+    通知・既読・家族の対応・閲覧ログの行、保存先のファイル（全ページ・成果物・旧版）、検索索引を
+    まとめて消す（`services/deletion.py`）。
     """
     doc = db.get(Document, doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail="ドキュメントが見つかりません")
     ensure_can_access(db, doc, user, PermissionLevel.delete)
 
-    remove_files = storage.document_remover(doc)
-    for model in _DOCUMENT_ROWS:
-        db.execute(delete(model).where(model.document_id == doc_id))
-    db.delete(doc)
-    db.commit()
-
-    remove_files()
-    search.delete_document(str(doc_id))
+    deletion.delete_document(db, doc)
     print(f"[documents] deleted {doc_id} by {user.id}")
 
 
@@ -463,13 +455,15 @@ def delete_document(
 def get_page_content(
     doc_id: uuid.UUID,
     index: int,
+    download: bool = False,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """ページ単位の処理済み画像を返す（ページめくりビューア用, F-22）。
 
     ワーカーが保存した処理済みページ `{id}/proc/{i:03d}` を優先し、無ければ生ページに
-    フォールバックする。
+    フォールバックする。画像をアプリの外へ送る（共有する）ときは download を付け、PDF と同じく
+    ダウンロードとして記録する (F-29)。
     """
     doc = db.get(Document, doc_id)
     if doc is None:
@@ -478,14 +472,17 @@ def get_page_content(
     if index < 0 or index >= max(doc.page_count, 1):
         raise HTTPException(status_code=404, detail="ページが範囲外です")
     try:
-        data = storage.get_object(doc, f"{doc.id}/proc/{index:03d}")
-        return Response(content=data, media_type="image/jpeg")
+        data, media_type = storage.get_object(doc, f"{doc.id}/proc/{index:03d}"), "image/jpeg"
     except Exception:
         try:
             data = storage.get_object(doc, f"{doc.id}/pages/{index:03d}")
-            return Response(content=data, media_type=_media_type(doc.file_format))
+            media_type = _media_type(doc.file_format)
         except Exception as exc:
             raise HTTPException(status_code=404, detail="ページ画像が見つかりません") from exc
+    if download:
+        db.add(AccessLog(document_id=doc.id, user_id=user.id, action=Action.download))
+        db.commit()
+    return Response(content=data, media_type=media_type)
 
 
 @router.post("/{doc_id}/print-log", status_code=204)
@@ -586,6 +583,7 @@ def create_version(
     doc.file_format = fmt
     doc.ocr_status = OcrStatus.pending
     doc.ocr_text = None
+    db.execute(delete(DocumentMark).where(DocumentMark.document_id == doc.id))  # 画像が変わり場所がずれる
     db.add(AccessLog(document_id=doc.id, user_id=user.id, action=Action.edit))
     db.commit()
     db.refresh(doc)

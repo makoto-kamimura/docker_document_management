@@ -16,6 +16,7 @@ from app.models.category import Category
 from app.models.document import Document
 from app.models.user import Role, User
 from app.schemas.category import CategoryCreate, CategoryRead, CategoryUpdate
+from app.services import family
 
 router = APIRouter(prefix="/categories", tags=["categories"])
 
@@ -40,6 +41,8 @@ def _to_read(db: Session, user: User, cats: list[Category]) -> list[CategoryRead
             sort_order=c.sort_order,
             icon=c.icon,
             color=c.color,
+            is_flyer=c.is_flyer,
+            auto_delete_days=c.auto_delete_days,
             created_at=c.created_at,
             document_count=counts.get(c.id, 0),
         )
@@ -91,6 +94,8 @@ def create_category(
     category = Category(
         tenant_id=scope, name=name, visibility=payload.visibility, sort_order=order,
         icon=payload.icon, color=payload.color,
+        is_flyer=payload.is_flyer,
+        auto_delete_days=payload.auto_delete_days if payload.is_flyer else None,
     )
     db.add(category)
     db.commit()
@@ -106,9 +111,10 @@ def update_category(
     user: User = Depends(require_role(Role.admin)),
     scope: uuid.UUID = Depends(tenant_scope),
 ):
-    """名前・公開範囲・並び順・アイコン・色を変える。
+    """名前・公開範囲・並び順・アイコン・色・チラシの設定を変える。
 
-    公開範囲を変えると、中の書類を見られる人もすぐに変わる。
+    公開範囲を変えると、中の書類を見られる人もすぐに変わる。チラシとして扱うかを変えると、
+    中の書類の重要度・期限を判定し直す（手動で直したものはそのまま）。
     """
     category = _load(db, category_id, scope)
     if payload.name is not None and payload.name.strip() != category.name:
@@ -122,8 +128,18 @@ def update_category(
         category.icon = payload.icon
     if payload.color is not None:
         category.color = payload.color
+    flyer_changed = payload.is_flyer is not None and payload.is_flyer != category.is_flyer
+    if flyer_changed:
+        category.is_flyer = payload.is_flyer
+    if "auto_delete_days" in payload.model_fields_set:
+        category.auto_delete_days = payload.auto_delete_days
+    if not category.is_flyer:
+        # あとでチラシに戻したときに、自動削除が確認なしで動き出さないようにする
+        category.auto_delete_days = None
     db.commit()
     db.refresh(category)
+    if flyer_changed:
+        family.reanalyze_category(db, category)
     return _to_read(db, user, [category])[0]
 
 

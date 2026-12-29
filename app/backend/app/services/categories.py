@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.category import DEFAULT_CATEGORIES, Category
+from app.models.category import DEFAULT_CATEGORIES, FLYER_CATEGORY_NAME, Category
 
 
 def create_defaults(db: Session, tenant_id: uuid.UUID) -> None:
@@ -18,7 +18,7 @@ def create_defaults(db: Session, tenant_id: uuid.UUID) -> None:
         if name not in existing:
             db.add(Category(
                 tenant_id=tenant_id, name=name, visibility=visibility, sort_order=order,
-                icon=icon, color=color,
+                icon=icon, color=color, is_flyer=name == FLYER_CATEGORY_NAME,
             ))
     db.commit()
 

@@ -42,6 +42,48 @@ function VisibilitySelect({
   );
 }
 
+const AUTO_DELETE_DAYS = [3, 7, 14, 30];
+
+// チラシとして扱うかと、期限切れのチラシを自動で片付けるまでの日数
+function FlyerSetting({
+  category,
+  onChange,
+}: {
+  category: Category;
+  onChange: (patch: { is_flyer?: boolean; auto_delete_days?: number | null }) => void;
+}) {
+  const days = category.auto_delete_days;
+  // API で決めた日数など、選択肢に無い値もそのまま見せる
+  const options = days && !AUTO_DELETE_DAYS.includes(days) ? [...AUTO_DELETE_DAYS, days] : AUTO_DELETE_DAYS;
+  return (
+    <div className="flyer-setting">
+      <label>
+        <input
+          type="checkbox"
+          checked={category.is_flyer}
+          onChange={(e) => onChange({ is_flyer: e.target.checked })}
+        />
+        チラシ
+      </label>
+      {category.is_flyer && (
+        <select
+          className="select"
+          aria-label={`${category.name} の期限切れの自動削除`}
+          value={days ?? ""}
+          onChange={(e) => onChange({ auto_delete_days: e.target.value ? Number(e.target.value) : null })}
+        >
+          <option value="">自動で削除しない</option>
+          {options.map((d) => (
+            <option key={d} value={d}>
+              期限の{d}日後に削除
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
 // アイコンと色を選ぶ。選んだ色でアイコンの見本を塗る
 function StylePicker({
   icon,
@@ -188,6 +230,24 @@ export function CategoriesPage() {
     }
   }
 
+  async function onChangeFlyer(c: Category, patch: { is_flyer?: boolean; auto_delete_days?: number | null }) {
+    // 自動削除は元に戻せないので、登録済みのチラシも対象になることを確かめてから始める
+    if (
+      patch.auto_delete_days &&
+      !window.confirm(
+        `「${c.name}」のチラシを、期限の${patch.auto_delete_days}日後に自動で削除しますか？\n` +
+          "登録済みのチラシも対象です。すでにその日を過ぎているものは、まもなく削除されます。\n" +
+          "画像・コメント・印もすべて消え、元に戻せません。期限を読み取れなかったチラシは削除しません。"
+      )
+    )
+      return;
+    try {
+      replace(await updateCategory(c.id, patch));
+    } catch (e: any) {
+      alert(errMsg(e, "更新に失敗しました。"));
+    }
+  }
+
   async function onRename(c: Category) {
     const next = window.prompt("カテゴリ名", c.name)?.trim();
     if (!next || next === c.name) return;
@@ -235,6 +295,10 @@ export function CategoriesPage() {
             </li>
           ))}
         </ul>
+        <p style={{ marginBottom: 0 }}>
+          <strong>チラシ</strong>にしたカテゴリの書類は「重要」にせず、未確認のリマインドも送りません。
+          掲載期間の終わりを期限として読み取り、期限が過ぎたものを自動で削除することもできます。
+        </p>
       </div>
 
       <form className="card card-pad" onSubmit={onCreate} style={{ marginBottom: 20 }}>
@@ -274,6 +338,7 @@ export function CategoriesPage() {
               <tr>
                 <th>カテゴリ</th>
                 <th>見られる人</th>
+                <th>チラシ</th>
                 <th title="自分が見られる書類の件数">書類</th>
                 <th style={{ textAlign: "right" }}>操作</th>
               </tr>
@@ -296,6 +361,9 @@ export function CategoriesPage() {
                   </td>
                   <td>
                     <VisibilitySelect value={c.visibility} onChange={(v) => onChangeVisibility(c, v)} />
+                  </td>
+                  <td>
+                    <FlyerSetting category={c} onChange={(patch) => onChangeFlyer(c, patch)} />
                   </td>
                   <td>{c.document_count}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>

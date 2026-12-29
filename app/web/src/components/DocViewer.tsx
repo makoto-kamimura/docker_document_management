@@ -6,12 +6,24 @@ import {
   IoChevronForward,
   IoDocumentOutline,
   IoDocumentTextOutline,
+  IoLocationOutline,
   IoPrintOutline,
   IoReaderOutline,
   IoRemove,
   IoTrashOutline,
 } from "react-icons/io5";
-import { api, getDocument, logPrint, downloadPdf, type PdfKind } from "../api/client";
+import {
+  addMark,
+  api,
+  apiErrorMessage,
+  deleteMark,
+  downloadPdf,
+  getDocument,
+  listMarks,
+  logPrint,
+  type Mark,
+  type PdfKind,
+} from "../api/client";
 import { Loading } from "./Loading";
 
 // 認証付きで画像を取得し objectURL にする（アンマウント/切替時に revoke）
@@ -64,8 +76,18 @@ const PDF_BUTTONS: { kind: PdfKind; label: string; icon: IconType; notReadyMsg: 
   },
 ];
 
+const DEFAULT_LABEL = "欲しい";
+
+// 印は中心の位置で置く。画像と一緒に拡大されるので、大きさだけ元に戻す
+const pinStyle = (at: { x: number; y: number }, zoom: number) => ({
+  left: `${at.x * 100}%`,
+  top: `${at.y * 100}%`,
+  transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+});
+
 // ページめくり・拡大縮小ビューア (F-22)。
 // 開いた時点で詳細を取得し、閲覧ログ記録・既読化を行う（モバイル詳細画面と同じ, F-28/F-32）。
+// 「印を付ける」を押してから画像をクリックすると、その場所にメモ付きの印を付けられる（モバイルと同じ）。
 export function ViewerModal({
   doc,
   onClose,
@@ -79,13 +101,64 @@ export function ViewerModal({
   const [zoom, setZoom] = useState(1);
   const [total, setTotal] = useState(Math.max(doc.page_count ?? 1, 1));
   const [pdfBusy, setPdfBusy] = useState<PdfKind | null>(null);
+  const [marks, setMarks] = useState<Mark[]>([]);
+  const [canMark, setCanMark] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const [draft, setDraft] = useState<{ x: number; y: number } | null>(null);
+  const [label, setLabel] = useState(DEFAULT_LABEL);
+  const [markBusy, setMarkBusy] = useState(false);
   const url = useAuthedObjectUrl(`/documents/${doc.id}/pages/${page}/content`);
 
   useEffect(() => {
     getDocument(doc.id)
-      .then((d) => setTotal(Math.max(d.page_count, 1)))
+      .then((d) => {
+        setTotal(Math.max(d.page_count, 1));
+        // 読み取りが終わると補正後の画像に替わり、印の場所がずれるので、終わってから付けられるようにする
+        setCanMark(d.file_format !== "pdf" && (d.ocr_status === "done" || d.ocr_status === "failed"));
+      })
       .catch(() => {});
+    listMarks(doc.id).then(setMarks).catch(() => {});
   }, [doc.id]);
+
+  function changePage(p: number) {
+    setDraft(null);
+    setPage(p);
+  }
+
+  function pick(e: React.MouseEvent<HTMLImageElement>) {
+    if (!marking || markBusy) return;
+    const r = e.currentTarget.getBoundingClientRect(); // 拡大・スクロールした後の、画面の上の位置
+    const ratio = (v: number) => Math.min(1, Math.max(0, v));
+    setDraft({ x: ratio((e.clientX - r.left) / r.width), y: ratio((e.clientY - r.top) / r.height) });
+  }
+
+  async function saveMark(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft || !label.trim()) return;
+    setMarkBusy(true);
+    try {
+      const added = await addMark(doc.id, { page, ...draft, label: label.trim() });
+      setMarks((ms) =>
+        [...ms, added].sort((a, b) => a.page - b.page || a.created_at.localeCompare(b.created_at))
+      );
+      setDraft(null);
+      setLabel(DEFAULT_LABEL);
+    } catch (err) {
+      alert(apiErrorMessage(err, "印を付けられませんでした。"));
+    } finally {
+      setMarkBusy(false);
+    }
+  }
+
+  async function removeMark(m: Mark) {
+    if (!window.confirm(`${m.user_name}さんの印「${m.label}」を消しますか？`)) return;
+    try {
+      await deleteMark(doc.id, m.id);
+      setMarks((ms) => ms.filter((x) => x.id !== m.id));
+    } catch (err) {
+      alert(apiErrorMessage(err, "印を消せませんでした。"));
+    }
+  }
 
   async function onPdf(b: (typeof PDF_BUTTONS)[number]) {
     setPdfBusy(b.kind);
@@ -121,6 +194,16 @@ export function ViewerModal({
                 </button>
               );
             })}
+            {canMark && (
+              <button
+                className={"btn btn-sm" + (marking ? " btn-primary" : "")}
+                aria-pressed={marking}
+                onClick={() => { setMarking((m) => !m); setDraft(null); }}
+              >
+                <IoLocationOutline />
+                {marking ? "印を付け終わる" : "印を付ける"}
+              </button>
+            )}
             <button className="btn btn-sm" onClick={() => { logPrint(doc.id); window.print(); }}>
               <IoPrintOutline />
               印刷
@@ -135,18 +218,63 @@ export function ViewerModal({
         </div>
         <div className="viewer-stage">
           {url ? (
-            <img className="viewer-img" src={url} alt="" style={{ transform: `scale(${zoom})` }} />
+            <div className="viewer-page" style={{ transform: `scale(${zoom})` }}>
+              <img className={"viewer-img" + (marking ? " marking" : "")} src={url} alt="書類の画像" onClick={pick} />
+              {marks.map((m, i) =>
+                m.page === page ? (
+                  <span key={m.id} className="mark-pin" title={`${m.user_name}: ${m.label}`} style={pinStyle(m, zoom)}>
+                    {i + 1}
+                  </span>
+                ) : null
+              )}
+              {draft && <span className="mark-pin draft" style={pinStyle(draft, zoom)}>＋</span>}
+            </div>
           ) : (
             <Loading label="" />
           )}
         </div>
+        {marking && !draft && <p className="mark-hint">画像の、印を付けたい場所をクリックしてください。</p>}
+        {draft && (
+          <form className="mark-form" onSubmit={saveMark}>
+            <input
+              className="input"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              onFocus={(e) => e.target.select()}
+              aria-label="印のメモ"
+              placeholder="家族へのメモ（例: 2つ欲しい）"
+              maxLength={100}
+              autoFocus
+            />
+            <button type="button" className="btn" onClick={() => setDraft(null)} disabled={markBusy}>キャンセル</button>
+            <button type="submit" className="btn btn-primary" disabled={markBusy || !label.trim()}>付ける</button>
+          </form>
+        )}
+        {marks.length > 0 && (
+          <ul className="mark-list" aria-label="画像の印">
+            {marks.map((m, i) => (
+              <li key={m.id}>
+                <button type="button" className="mark-item" onClick={() => changePage(m.page)}>
+                  <span className="mark-no">{i + 1}</span>
+                  <strong>{m.label}</strong>
+                  <span>{m.user_name}{total > 1 ? `・${m.page + 1}ページ目` : ""}</span>
+                </button>
+                {m.can_delete && (
+                  <button type="button" className="icon-btn" onClick={() => removeMark(m)} title="印を消す" aria-label={`印 ${i + 1} を消す`}>
+                    <IoTrashOutline />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="viewer-nav">
           <div className="pager">
-            <button className="icon-btn" disabled={page <= 0} onClick={() => setPage((p) => p - 1)} title="前のページ" aria-label="前のページ">
+            <button className="icon-btn" disabled={page <= 0} onClick={() => changePage(page - 1)} title="前のページ" aria-label="前のページ">
               <IoChevronBack />
             </button>
             <span>{page + 1} / {total}</span>
-            <button className="icon-btn" disabled={page >= total - 1} onClick={() => setPage((p) => p + 1)} title="次のページ" aria-label="次のページ">
+            <button className="icon-btn" disabled={page >= total - 1} onClick={() => changePage(page + 1)} title="次のページ" aria-label="次のページ">
               <IoChevronForward />
             </button>
           </div>

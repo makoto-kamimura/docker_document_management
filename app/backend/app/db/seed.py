@@ -28,10 +28,11 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.db import migrate
 from app.db.session import Base, engine, SessionLocal
+from app.models.category import Category
 from app.models.group import Group, GroupMember
 from app.models.tenant import Tenant
 from app.models.user import User, Role
-from app.services import categories
+from app.services import categories, family
 
 
 def ensure_tenant(db: Session, slug: str, name: str, is_demo: bool) -> Tenant:
@@ -148,6 +149,8 @@ def _init_db() -> None:
     migrate.add_category_columns()
     migrate.add_category_style_columns()
     migrate.add_sso_columns()
+    migrate.add_mark_notification()
+    flyers_added = migrate.add_flyer_columns()
 
     with SessionLocal() as db:
         primary = ensure_tenant(
@@ -163,6 +166,10 @@ def _init_db() -> None:
             for tenant in db.scalars(select(Tenant)).all():
                 categories.create_defaults(db, tenant.id)
         migrate.move_free_text_categories(db)
+        if flyers_added:
+            # 登録済みのチラシの重要度・期限を、チラシとして判定し直す（最初の1回だけ）
+            for category in db.scalars(select(Category).where(Category.is_flyer.is_(True))).all():
+                family.reanalyze_category(db, category)
 
         # 全体管理者（テナントに属さず、すべてのテナントを管理できる**非公開**アカウント）
         ensure_user(

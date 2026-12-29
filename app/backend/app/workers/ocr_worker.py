@@ -18,10 +18,13 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.db.session import SessionLocal
+from app.models.category import Category
 from app.models.document import Document, OcrStatus
 from app.models.document_tag import DocumentTag
 from app.models.family import DocumentInsight
-from app.services import family, image_processing, ocr_text, paddle_ocr, pdf_export, search, storage
+from app.services import (
+    deletion, family, image_processing, ocr_text, paddle_ocr, pdf_export, search, storage,
+)
 
 POLL_INTERVAL_SEC = 5
 REMINDER_INTERVAL_SEC = 600  # 家族へのリマインド判定の間隔
@@ -301,6 +304,38 @@ def send_reminders() -> None:
         db.close()
 
 
+def delete_expired_flyers(limit: int = 50) -> int:
+    """期限からカテゴリの設定の日数が過ぎたチラシを完全に削除する (F-41)。削除した件数を返す。
+
+    期限を読み取れなかったチラシは消さない。差し替えの処理中は前の版の期限が残っているので待つ。
+    """
+    db = SessionLocal()
+    try:
+        today = family.today()
+        rows = db.execute(
+            select(Document, Category, DocumentInsight)
+            .join(Category, Category.id == Document.category_id)
+            .join(DocumentInsight, DocumentInsight.document_id == Document.id)
+            .where(
+                Category.is_flyer.is_(True),
+                Category.auto_delete_days.is_not(None),
+                DocumentInsight.deadline < today,
+                Document.ocr_status.in_((OcrStatus.done, OcrStatus.failed)),
+            )
+            .order_by(DocumentInsight.deadline.asc())
+        ).all()
+        # 1件ずつ commit すると読み込んだ行が無効になるので、消す書類は先に ID で決めておく
+        due = [doc.id for doc, cat, ins in rows if family.auto_delete_on(cat, ins) <= today][:limit]
+        for doc_id in due:
+            doc = db.get(Document, doc_id)
+            if doc is not None:
+                deletion.delete_document(db, doc)
+                print(f"[ocr-worker] deleted expired flyer {doc_id}")
+        return len(due)
+    finally:
+        db.close()
+
+
 def main() -> None:
     print("[ocr-worker] started")
     search.ensure_index()
@@ -312,7 +347,8 @@ def main() -> None:
             print(f"[ocr-worker] process_pending failed: {type(exc).__name__}: {exc}")
         if time.time() - last_reminder >= REMINDER_INTERVAL_SEC:
             last_reminder = time.time()
-            for job in (backfill_insights, backfill_search_tenant, backfill_search_reading, send_reminders):
+            for job in (backfill_insights, backfill_search_tenant, backfill_search_reading, send_reminders,
+                        delete_expired_flyers):
                 try:
                     job()
                 except Exception as exc:  # noqa: BLE001 - 定期処理の失敗で OCR を止めない

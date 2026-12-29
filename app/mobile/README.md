@@ -20,12 +20,15 @@ src/
 ├── unread.tsx             # 未読のお知らせ件数（タブのバッジ）
 ├── offline.ts             # オフライン撮影の退避と再送 (F-11)
 ├── push.ts                # プッシュ通知の登録（EAS projectId 設定時のみ有効）
-├── components/            # サムネイル・重要/期限バッジ・家族パネル
-│   └── CaptureModal.tsx   # 撮影 → 確認（タイトル・モード・ページ）の全画面モーダル (F-01, F-06, F-08)
+├── pageImage.ts           # 画像の印の位置・送る画像のファイル名の計算
+├── flyers.ts              # 期限切れのチラシの見分け（Web と同じ内容）
+├── components/            # サムネイル・重要/期限バッジ・家族パネル・画像の印の一覧
+│   ├── CaptureModal.tsx   # 撮影 → 確認（タイトル・モード・ページ）の全画面モーダル (F-01, F-06, F-08)
+│   └── ImageViewer.tsx    # 画像の全画面表示（拡大・印を付ける）
 └── screens/
     ├── CameraScreen.tsx        # 撮影タブ: 撮影ボタン・写真/PDF取込・最近登録した書類 (F-01, F-12)
-    ├── DocumentListScreen.tsx  # 一覧（すべて/未読/重要/期限あり/既読）(F-21, F-22)
-    ├── DocumentDetailScreen.tsx# 詳細・家族の確認状況・対応・コメント・PDF出力
+    ├── DocumentListScreen.tsx  # 一覧（すべて/未読/重要/期限あり/既読）、期限切れのチラシのまとめて削除 (F-21, F-22)
+    ├── DocumentDetailScreen.tsx# 詳細・画像の印・家族の確認状況・対応・コメント・画像の共有・PDF出力
     ├── NotificationsScreen.tsx # お知らせ一覧
     └── SearchScreen.tsx        # 全文検索 (F-23〜F-26)
 ```

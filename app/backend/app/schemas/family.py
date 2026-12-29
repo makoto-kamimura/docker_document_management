@@ -61,6 +61,27 @@ class CommentRead(BaseModel):
     created_at: datetime
 
 
+class MarkCreate(BaseModel):
+    """画像の印。x / y はページ画像の左上を 0、右下を 1 とした割合。"""
+
+    page: int = Field(default=0, ge=0)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    label: str = Field(min_length=1, max_length=100)
+
+
+class MarkRead(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    user_name: str
+    page: int
+    x: float
+    y: float
+    label: str
+    created_at: datetime
+    can_delete: bool  # 自分が付けた印か、書類を編集できる人
+
+
 class NotifyRequest(BaseModel):
     user_id: uuid.UUID | None = None  # 未指定なら未確認の家族全員
 

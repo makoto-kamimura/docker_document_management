@@ -18,6 +18,7 @@ const KIND_ICON: Record<NotificationKind, keyof typeof Ionicons.glyphMap> = {
   renotify: "notifications-outline",
   deadline: "calendar-outline",
   comment: "chatbubble-outline",
+  mark: "location-outline",
 };
 
 function ago(iso: string) {
@@ -29,7 +30,7 @@ function ago(iso: string) {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-// 家族からのお知らせ一覧（新しい紙・リマインド・再通知・期限・コメント）
+// 家族からのお知らせ一覧（新しい紙・リマインド・再通知・期限・コメント・画像の印）
 export function NotificationsScreen() {
   const navigation = useNavigation<any>();
   const { refresh: refreshUnread } = useUnread();
