@@ -42,6 +42,8 @@ class DocumentRead(BaseModel):
     family_total: int = 0                  # 家族の人数（所有者を含む）
     family_confirmed: int = 0              # そのうち確認済みの人数
     can_delete: bool = False               # 自分がこの書類を削除できるか（削除ボタンの表示用）
+    is_flyer: bool = False                 # チラシのカテゴリに入っているか
+    auto_delete_on: date | None = None     # 期限切れのチラシを自動で削除する日（設定が無ければ None）
 
 
 class DocumentDetail(DocumentRead):

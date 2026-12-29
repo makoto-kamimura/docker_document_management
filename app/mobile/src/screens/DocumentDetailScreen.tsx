@@ -19,15 +19,19 @@ import {
   apiErrorMessage,
   deleteDocument,
   downloadAuthed,
+  downloadPageImage,
   downloadPdf,
+  formatMonthDay,
   getDocument,
   type DocumentRead,
+  type Mark,
   type PdfKind,
 } from "../api/client";
 import { CategoryChip, DeadlineChip, ImportanceBadge } from "../components/FamilyBadges";
 import { ActionBar } from "../components/ActionBar";
 import { FamilyPanel } from "../components/FamilyPanel";
 import { ImageViewer } from "../components/ImageViewer";
+import { MarkList } from "../components/MarkList";
 import { useDocFamily } from "../components/useDocFamily";
 import { colors, radius } from "../theme";
 
@@ -68,10 +72,11 @@ export function DocumentDetailScreen({ route, navigation }: any) {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [loadingImage, setLoadingImage] = useState(true);
   const [imageError, setImageError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<PdfKind | "delete" | null>(null);
+  const [busy, setBusy] = useState<PdfKind | "image" | "delete" | null>(null);
   const [pageCount, setPageCount] = useState(1);
   const [page, setPage] = useState(0);
-  const [viewer, setViewer] = useState(false);
+  // 全画面表示。marking = 印を付ける状態で開く、mark = 開いたときに中身を出す印
+  const [viewer, setViewer] = useState<{ marking: boolean; mark: string | null } | null>(null);
   const family = useDocFamily(id, familyKey);
   const headerHeight = useHeaderHeight();
 
@@ -112,6 +117,45 @@ export function DocumentDetailScreen({ route, navigation }: any) {
     else navigation.navigate("Main", { screen: "Documents" });
   }
 
+  // PDF で取り込んだ書類は、ページの画像が無いので、印と画像の共有を出さない
+  const isImage = !!doc && doc.file_format !== "pdf";
+  // 読み取りが終わると補正後の画像に替わり、印の場所がずれるので、終わってから付けられるようにする
+  const canMark = isImage && (doc.ocr_status === "done" || doc.ocr_status === "failed");
+
+  function openMark(m: Mark) {
+    setPage(m.page);
+    setViewer({ marking: false, mark: m.id });
+  }
+
+  function confirmDeleteMark(m: Mark) {
+    Alert.alert("印を消しますか？", `${m.user_name}さんの「${m.label}」`, [
+      { text: "キャンセル", style: "cancel" },
+      {
+        text: "消す",
+        style: "destructive",
+        onPress: () =>
+          family.removeMark(m).catch((e) => Alert.alert("エラー", apiErrorMessage(e, "印を消せませんでした。"))),
+      },
+    ]);
+  }
+
+  // 表示中のページの画像を、LINE などへそのまま送る（共有シートは1回に1ファイル）
+  async function shareImage() {
+    setBusy("image");
+    try {
+      const img = await downloadPageImage(id, page, title);
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert("共有不可", "この端末では共有機能を利用できません。");
+        return;
+      }
+      await Sharing.shareAsync(img.uri, { mimeType: img.mimeType, UTI: img.UTI, dialogTitle: "画像を送る" });
+    } catch {
+      Alert.alert("エラー", "画像を送れませんでした。");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function downloadAndShare(b: (typeof PDF_BUTTONS)[number]) {
     setBusy(b.kind);
     try {
@@ -142,7 +186,7 @@ export function DocumentDetailScreen({ route, navigation }: any) {
   function confirmDelete() {
     Alert.alert(
       "書類を削除",
-      `「${title}」を削除しますか？\nページ画像・PDF・コメント・家族の確認状況もすべて消え、元に戻せません。`,
+      `「${title}」を削除しますか？\nページ画像・PDF・コメント・印・家族の確認状況もすべて消え、元に戻せません。`,
       [
         { text: "キャンセル", style: "cancel" },
         {
@@ -187,10 +231,15 @@ export function DocumentDetailScreen({ route, navigation }: any) {
             <DeadlineChip deadline={doc.deadline} />
           </View>
         )}
+        {doc?.auto_delete_on && (
+          <Text style={styles.autoDelete}>
+            期限切れのチラシは自動で片付けます（{formatMonthDay(doc.auto_delete_on)} に削除）
+          </Text>
+        )}
 
         <Pressable
           style={styles.imageBox}
-          onPress={() => setViewer(true)}
+          onPress={() => setViewer({ marking: false, mark: null })}
           disabled={!imageUri || loadingImage || !!imageError}
           accessibilityRole="imagebutton"
           accessibilityLabel="画像を全画面で表示"
@@ -236,15 +285,43 @@ export function DocumentDetailScreen({ route, navigation }: any) {
           </View>
         )}
 
+        {canMark && (
+          <TouchableOpacity
+            style={styles.markBtn}
+            onPress={() => setViewer({ marking: true, mark: null })}
+            disabled={!imageUri || loadingImage || !!imageError}
+            accessibilityRole="button"
+          >
+            <Ionicons name="location-outline" size={18} color={colors.primary} />
+            <Text style={styles.markBtnText}>画像に印を付ける（「これが欲しい」など）</Text>
+          </TouchableOpacity>
+        )}
+        <MarkList marks={family.marks} pageCount={pageCount} onOpen={openMark} onDelete={confirmDeleteMark} />
+
         {/* 家族での確認: 解析結果 / 家族の確認状況・再通知 / コメント一覧 */}
         <FamilyPanel docId={id} status={family.status} comments={family.comments} myId={family.myId} />
 
         <Text style={styles.section}>保存・共有</Text>
         <View style={styles.card}>
+          {isImage && (
+            <TouchableOpacity style={styles.pdfRow} onPress={shareImage} disabled={busy !== null}>
+              <View style={styles.pdfIcon}>
+                <Ionicons name="image-outline" size={18} color={colors.primary} />
+              </View>
+              <Text style={styles.pdfLabel}>
+                画像を送る（LINE など）{pageCount > 1 ? ` ${page + 1}ページ目` : ""}
+              </Text>
+              {busy === "image" ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <Ionicons name="share-outline" size={18} color={colors.textSubtle} />
+              )}
+            </TouchableOpacity>
+          )}
           {PDF_BUTTONS.map((b, i) => (
             <TouchableOpacity
               key={b.kind}
-              style={[styles.pdfRow, i > 0 && styles.pdfRowBorder]}
+              style={[styles.pdfRow, (i > 0 || isImage) && styles.pdfRowBorder]}
               onPress={() => downloadAndShare(b)}
               disabled={busy !== null}
             >
@@ -290,13 +367,19 @@ export function DocumentDetailScreen({ route, navigation }: any) {
       />
 
       <ImageViewer
-        visible={viewer}
+        visible={viewer !== null}
         uri={imageUri}
         loading={loadingImage}
         page={page}
         pageCount={pageCount}
+        marks={family.marks}
+        canMark={canMark}
+        startMarking={viewer?.marking ?? false}
+        focusMark={viewer?.mark ?? null}
+        onAddMark={family.addMark}
+        onDeleteMark={confirmDeleteMark}
         onPage={(p) => setPage(Math.max(0, Math.min(pageCount - 1, p)))}
-        onClose={() => setViewer(false)}
+        onClose={() => setViewer(null)}
       />
     </KeyboardAvoidingView>
   );
@@ -306,6 +389,18 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   title: { fontSize: 24, fontWeight: "800", color: colors.text, lineHeight: 32, marginBottom: 10 },
   headChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 14 },
+  autoDelete: { fontSize: 13, color: colors.textMuted, marginTop: -6, marginBottom: 14 },
+  markBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    marginBottom: 20,
+  },
+  markBtnText: { color: colors.primary, fontWeight: "700", fontSize: 14 },
   section: { fontSize: 13, fontWeight: "700", color: colors.textMuted, marginBottom: 8, marginTop: 4 },
   imageBox: {
     backgroundColor: colors.surface,

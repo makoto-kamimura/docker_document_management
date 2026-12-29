@@ -10,7 +10,8 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import (
-    JSON, Boolean, Date, DateTime, Enum, ForeignKey, String, Text, UniqueConstraint, func,
+    JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -77,12 +78,34 @@ class DocumentComment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class DocumentMark(Base):
+    """書類の画像に付けた印（「この商品が欲しい」など）。
+
+    位置はページ画像の左上を 0、右下を 1 とした割合で持つ（画面の大きさや拡大に左右されない）。
+    差し替えで画像が変わると場所がずれるため、差し替えたときに消す。
+    """
+
+    __tablename__ = "document_marks"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    page: Mapped[int] = mapped_column(Integer, default=0)
+    x: Mapped[float] = mapped_column(Float)
+    y: Mapped[float] = mapped_column(Float)
+    label: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class NotificationKind(str, enum.Enum):
     new_document = "new_document"  # 新しい紙が届いた
     reminder = "reminder"          # 未確認のリマインド
     renotify = "renotify"          # 家族からの「もう一度通知」
     deadline = "deadline"          # 期限が近い
     comment = "comment"            # コメントが付いた
+    mark = "mark"                  # 画像に印が付いた
 
 
 class Notification(Base):

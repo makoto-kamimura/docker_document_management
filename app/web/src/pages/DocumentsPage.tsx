@@ -11,6 +11,7 @@ import {
   removePermission,
   updateDocument,
   updateInsight,
+  formatMonthDay,
   listVersions,
   isAdminRole,
   IMPORTANCE_LABEL,
@@ -38,6 +39,7 @@ import {
 } from "react-icons/io5";
 import { DocThumb, ViewerModal } from "../components/DocViewer";
 import { DeadlineChip, FamilyModal, ImportanceBadge } from "../components/FamilyPanel";
+import { expiredFlyers, titleList } from "../flyers";
 import { useMe } from "../me";
 import { Loading } from "../components/Loading";
 
@@ -99,6 +101,7 @@ export function DocumentsPage() {
   const [versionsDoc, setVersionsDoc] = useState<DocumentRead | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<"list" | "grid">("list");
+  const [cleaning, setCleaning] = useState(false);
 
   function reload() {
     listDocuments().then(setDocs).catch(() => {});
@@ -119,7 +122,7 @@ export function DocumentsPage() {
   async function onDelete(d: DocumentRead) {
     if (
       !window.confirm(
-        `「${d.title}」を削除しますか？\nページ画像・PDF・コメント・家族の確認状況もすべて消え、元に戻せません。`
+        `「${d.title}」を削除しますか？\nページ画像・PDF・コメント・印・家族の確認状況もすべて消え、元に戻せません。`
       )
     )
       return;
@@ -130,6 +133,27 @@ export function DocumentsPage() {
     } catch (e: any) {
       alert(apiErrorMessage(e, "削除に失敗しました。"));
     }
+  }
+
+  // 期限切れのチラシをまとめて削除する（モバイルと同じ）
+  async function onClean(targets: DocumentRead[]) {
+    if (
+      !window.confirm(
+        `期限切れのチラシ ${targets.length}件を削除しますか？\n${titleList(targets)}\n\n` +
+          "画像・コメント・印もすべて消え、元に戻せません。"
+      )
+    )
+      return;
+    setCleaning(true);
+    let failed = 0;
+    for (const d of targets) {
+      await deleteDocument(d.id).catch((e) => {
+        if (e?.response?.status !== 404) failed += 1; // 404 は家族が先に消したもの
+      });
+    }
+    setCleaning(false);
+    reload();
+    if (failed > 0) alert(`${failed}件を削除できませんでした。時間をおいてもう一度お試しください。`);
   }
 
   if (loading) {
@@ -150,6 +174,10 @@ export function DocumentsPage() {
   const inCategory = (d: DocumentRead) =>
     categoryFilter === "all" || (categoryFilter === "none" ? !d.category_id : d.category_id === categoryFilter);
   const shown = docs.filter((d) => current.match(d) && inCategory(d));
+  // チラシのカテゴリを開いているときだけ、まとめて削除を出す
+  const expired = categories.some((c) => c.id === categoryFilter && c.is_flyer)
+    ? expiredFlyers(docs.filter(inCategory))
+    : [];
   const countOf = (f: (typeof FILTERS)[number]) => (f.key === "all" || f.key === "read" ? 0 : docs.filter(f.match).length);
   const categoryChips: { key: CategoryFilter; label: string; n: number; icon: string | null; color: string | null }[] = [
     { key: "all", label: "すべて", n: 0, icon: null, color: null },
@@ -208,6 +236,15 @@ export function DocumentsPage() {
           {view === "list" ? <IoGridOutline /> : <IoListOutline />}
         </button>
       </div>
+      {expired.length > 0 && (
+        <div className="clean-bar">
+          <span>期限切れのチラシ {expired.length}件</span>
+          <button className="btn btn-sm btn-danger" onClick={() => onClean(expired)} disabled={cleaning}>
+            <IoTrashOutline />
+            {cleaning ? "削除中…" : "まとめて削除"}
+          </button>
+        </div>
+      )}
       {docs.length === 0 ? (
         <div className="card">
           <div className="state">
@@ -267,6 +304,7 @@ export function DocumentsPage() {
                   {d.ocr_status !== "done" && <OcrBadge status={d.ocr_status} />}
                   <span>{d.storage_location === "onprem" ? "オンプレ" : "クラウド"}</span>
                   <span>{new Date(d.created_at).toLocaleString("ja-JP")}</span>
+                  {d.auto_delete_on && <span>{formatMonthDay(d.auto_delete_on)} に自動で削除</span>}
                 </div>
               </div>
               <div className="doc-row-actions" onClick={(e) => e.stopPropagation()}>

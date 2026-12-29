@@ -9,17 +9,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import ensure_can_access, get_current_user
+from app.api.deps import can_access, ensure_can_access, get_current_user
 from app.db.session import get_db
 from app.models.access_log import AccessLog, Action
-from app.models.document import Document
+from app.models.document import Document, OcrStatus
 from app.models.document_permission import PermissionLevel
-from app.models.family import DocumentAction, DocumentComment, DocumentInsight
+from app.models.family import DocumentAction, DocumentComment, DocumentInsight, DocumentMark
 from app.models.read_receipt import DocumentReadReceipt
 from app.models.user import User
 from app.schemas.family import (
     ActionUpdate, CommentCreate, CommentRead, FamilyMemberStatus, FamilyStatus, InsightRead,
-    InsightUpdate, NotifyRequest, NotifyResult,
+    InsightUpdate, MarkCreate, MarkRead, NotifyRequest, NotifyResult,
 )
 from app.services import family
 
@@ -150,3 +150,76 @@ def add_comment(
     db.refresh(c)
     family.notify_comment(db, doc, user, body)
     return CommentRead(id=c.id, user_id=user.id, user_name=user.name, body=c.body, created_at=c.created_at)
+
+
+# ---- 画像の印 ----
+
+
+@router.get("/{doc_id}/marks", response_model=list[MarkRead])
+def list_marks(
+    doc_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    """画像に付いた印（ページ順、付けた順）。"""
+    doc = _load(db, doc_id, user)
+    can_edit = can_access(db, doc, user, PermissionLevel.edit)
+    rows = db.execute(
+        select(DocumentMark, User.name)
+        .join(User, User.id == DocumentMark.user_id)
+        .where(DocumentMark.document_id == doc.id)
+        .order_by(DocumentMark.page.asc(), DocumentMark.created_at.asc())
+    ).all()
+    return [_mark_read(m, name, can_edit or m.user_id == user.id) for m, name in rows]
+
+
+@router.post("/{doc_id}/marks", response_model=MarkRead, status_code=201)
+def add_mark(
+    doc_id: uuid.UUID,
+    payload: MarkCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """画像の一部に印を付け、他の家族に知らせる。書類を見られる人なら誰でも付けられる。"""
+    doc = _load(db, doc_id, user)
+    label = payload.label.strip()
+    if not label:
+        raise HTTPException(status_code=400, detail="印のメモが空です")
+    if doc.file_format == "pdf":
+        raise HTTPException(status_code=400, detail="PDF で取り込んだ書類には印を付けられません")
+    if payload.page >= max(doc.page_count, 1):
+        raise HTTPException(status_code=400, detail="ページが範囲外です")
+    if doc.ocr_status in (OcrStatus.pending, OcrStatus.processing):
+        # 処理が終わると切り抜き・台形補正をした画像に替わり、印の場所がずれるため
+        raise HTTPException(status_code=409, detail="文字の読み取りが終わってから印を付けてください")
+    mark = DocumentMark(
+        document_id=doc.id, user_id=user.id, page=payload.page, x=payload.x, y=payload.y, label=label
+    )
+    db.add(mark)
+    db.commit()
+    db.refresh(mark)
+    family.notify_mark(db, doc, user, label)
+    return _mark_read(mark, user.name, True)
+
+
+@router.delete("/{doc_id}/marks/{mark_id}", status_code=204)
+def delete_mark(
+    doc_id: uuid.UUID,
+    mark_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """印を消す。付けた本人か、書類を編集できる人だけ。"""
+    doc = _load(db, doc_id, user)
+    mark = db.get(DocumentMark, mark_id)
+    if mark is None or mark.document_id != doc.id:
+        raise HTTPException(status_code=404, detail="印が見つかりません")
+    if mark.user_id != user.id:
+        ensure_can_access(db, doc, user, PermissionLevel.edit)
+    db.delete(mark)
+    db.commit()
+
+
+def _mark_read(mark: DocumentMark, user_name: str, can_delete: bool) -> MarkRead:
+    return MarkRead(
+        id=mark.id, user_id=mark.user_id, user_name=user_name, page=mark.page, x=mark.x, y=mark.y,
+        label=mark.label, created_at=mark.created_at, can_delete=can_delete,
+    )

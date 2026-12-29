@@ -9,6 +9,9 @@
 - 分類: 学校 / 行政 / 支払い・請求 など
 - タイトル候補: 自動命名（資料_123…）を置き換える見出し
 を抽出する。外部サービスに本文を送らない（家庭の書類のため）。
+
+チラシのカテゴリに入れた書類（flyer=True）は別に判定する。「お支払いは」「必ず」「ご予約」のような
+売り場の決まり文句で重要にせず、掲載期間（「12/29〜12/31」など）の終わりを期限として読む。
 """
 
 from __future__ import annotations
@@ -188,13 +191,99 @@ def _suggest_title(lines: list[str], category: str | None) -> str | None:
     return None
 
 
-def analyze(text: str, ref: date | None = None) -> Insight:
-    """OCR テキストを解析する。ref は年の無い日付を解決する基準日（受け取り日）。"""
+# ---- チラシ ----
+
+_WEEKDAY = r"\s*[(\[]?\s*[月火水木金土日]\s*(?:[・/,、]?\s*祝)?\s*[)\]]?"
+# 期間のつなぎ（「12/29(火)〜12/31」）。「ー」は OCR が「〜」を読み違えたもの
+_PERIOD_SEP = re.compile(rf"(?:{_WEEKDAY})?\s*(?:[~〜―–—ー→-]|から)\s*")
+# 日付の並び（「12/29(火)・30(水)」）。分数（1/2・1/4 カット）と間違えないよう、曜日があるときだけ
+_LIST_SEP = re.compile(rf"{_WEEKDAY}\s*[・、,&]\s*")
+# 日付ではない数（1/4 カット、10時、30% など）
+_NOT_DATE = r"(?:時|分|円|割|%|個|枚|点|本|名|歳|玉|切|束|株|尾|袋|日間|g|kg|ml|カット|パック|サイズ)"
+_NOT_DATE_AFTER = re.compile(rf"\s*{_NOT_DATE}")
+# 月を省いた終わりの日（「12/29〜31日」の 31）
+_DAY_ONLY = re.compile(rf"(?P<d>\d{{1,2}})(?![\d/:.,月]|\s*{_NOT_DATE})\s*日?")
+_LAST_DAY = re.compile(r"^[^\n。]{0,6}?限り")
+# 年をまたぐ期間とみなす長さの上限（これより長ければ日付の読み違い）
+_MAX_PERIOD = timedelta(days=180)
+# チラシで意味のある行動だけを出す（「お支払いは各種カードで」などは行動ではない）
+_FLYER_KEYWORDS = ("申込", "イベント")
+
+
+def _next_date(rest: str, prev: date, ref: date) -> tuple[date, int] | None:
+    """期間・並びの次の日付と、読んだ文字数。月を省いた日（31日）は前の日付の月で補う。"""
+    for pat in _DATE_PATTERNS:
+        m = pat.match(rest)
+        if m is None or _NOT_DATE_AFTER.match(rest, m.end()):
+            continue
+        when = _resolve(m, ref)
+        if when is None:
+            continue
+        if when < prev and not m.groupdict().get("y"):  # 年の無い年またぎ（12/29〜1/3）
+            try:
+                when = when.replace(year=when.year + 1)
+            except ValueError:
+                return None
+        return (when, m.end()) if prev < when <= prev + _MAX_PERIOD else None
+    m = _DAY_ONLY.match(rest)
+    if m and int(m["d"]) > prev.day:
+        try:
+            return prev.replace(day=int(m["d"])), m.end()
+        except ValueError:
+            return None
+    return None
+
+
+def _period_end(body: str, first: _Found, ref: date) -> date | None:
+    """first から続く期間（〜）や日付の並び（・）の最後の日。続きが無ければ None。"""
+    when, pos, end = first.when, first.end, None
+    while m := (_PERIOD_SEP.match(body, pos) or _LIST_SEP.match(body, pos)):
+        found = _next_date(body[m.end():m.end() + 24], when, ref)
+        if found is None:
+            break
+        when = end = found[0]
+        pos = m.end() + found[1]
+    return end
+
+
+def _analyze_flyer(body: str, ref: date) -> Insight:
+    """チラシの解析。重要にはせず、掲載されている期間・締切のうち最後の日を期限にする。
+
+    最後の日にするのは、載っている売り出しが1つでも残っている間は、期限切れとして片付けないため。
+    """
+    ins = Insight(importance=IMPORTANCE_LOW, reasons=["チラシのカテゴリ"])
+    ends: list[date] = []
+    for f in _find_dates(body, ref):
+        after, before = body[f.end:f.end + 16], body[max(0, f.start - 16):f.start]
+        if end := _period_end(body, f, ref):
+            ends.append(end)
+        elif _PERIOD_SEP.match(after):  # 終わりの日が読めない期間（「12/29〜20:00まで営業」は時刻）
+            continue
+        elif _DEADLINE_AFTER.search(after) or _LAST_DAY.search(after) or _DEADLINE_BEFORE.search(before):
+            ends.append(f.when)
+    if ends:
+        ins.deadline = max(ends)
+        ins.reasons.append("掲載期間の記載あり")
+    ins.keywords = [k for k in _FLYER_KEYWORDS if any(w in body for w in _ACTION_KEYWORDS[k])]
+    # 「学校からのお知らせ」のような分類からの題名は付けない（塾のチラシが学校の書類に見えるため）
+    ins.title = _suggest_title(body.splitlines(), None)
+    return ins
+
+
+def analyze(text: str, ref: date | None = None, flyer: bool = False) -> Insight:
+    """OCR テキストを解析する。ref は年の無い日付を解決する基準日（受け取り日）。
+
+    flyer はチラシのカテゴリに入れた書類。判定の仕方が違う（`_analyze_flyer`）。
+    """
     ref = ref or date.today()
     body = _normalize(text)
     ins = Insight()
     if not body.strip():
+        if flyer:
+            ins.importance = IMPORTANCE_LOW
         return ins
+    if flyer:
+        return _analyze_flyer(body, ref)
 
     # 日付 → 期限 / 行事日
     deadlines: list[date] = []

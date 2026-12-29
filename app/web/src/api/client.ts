@@ -84,6 +84,9 @@ export interface DocumentRead {
   family_total: number;
   family_confirmed: number;
   can_delete: boolean; // 自分がこの書類を削除できるか
+  is_flyer: boolean;
+  auto_delete_on: string | null; // 期限切れのチラシを自動で削除する日（設定が無ければ null）
+  file_format: string;
 }
 
 // 単体取得のみ OCR全文を含む
@@ -173,6 +176,8 @@ export interface Category {
   sort_order: number;
   icon: string | null;   // Ionicons の名前（-outline を除いた形）。categoryStyle.tsx の一覧から選ぶ
   color: string | null;  // categoryStyle.tsx の CATEGORY_COLORS の名前
+  is_flyer: boolean;     // チラシを入れるカテゴリ（重要にせず、リマインドも送らない）
+  auto_delete_days: number | null; // 期限からこの日数が過ぎたチラシを自動で削除する（null = しない）
   created_at: string;
   document_count: number; // 自分が見られる書類の件数
 }
@@ -194,7 +199,15 @@ export async function createCategory(payload: {
 
 export async function updateCategory(
   id: string,
-  patch: { name?: string; visibility?: CategoryVisibility; sort_order?: number; icon?: string; color?: string }
+  patch: {
+    name?: string;
+    visibility?: CategoryVisibility;
+    sort_order?: number;
+    icon?: string;
+    color?: string;
+    is_flyer?: boolean;
+    auto_delete_days?: number | null;
+  }
 ): Promise<Category> {
   const { data } = await api.patch<Category>(`/categories/${id}`, patch);
   return data;
@@ -671,7 +684,20 @@ export interface Comment {
   created_at: string;
 }
 
-export type NotificationKind = "new_document" | "reminder" | "renotify" | "deadline" | "comment";
+// 画像に付けた印（「この商品が欲しい」など）。x / y はページ画像の左上を 0、右下を 1 とした割合
+export interface Mark {
+  id: string;
+  user_id: string;
+  user_name: string;
+  page: number;
+  x: number;
+  y: number;
+  label: string;
+  created_at: string;
+  can_delete: boolean;
+}
+
+export type NotificationKind = "new_document" | "reminder" | "renotify" | "deadline" | "comment" | "mark";
 
 export interface AppNotification {
   id: string;
@@ -735,6 +761,20 @@ export async function listNotifications(): Promise<AppNotification[]> {
 export async function unreadNotificationCount(): Promise<number> {
   const { data } = await api.get<{ unread: number }>("/notifications/unread-count");
   return data.unread;
+}
+
+export async function listMarks(id: string): Promise<Mark[]> {
+  const { data } = await api.get<Mark[]>(`/documents/${id}/marks`);
+  return data;
+}
+
+export async function addMark(id: string, mark: Pick<Mark, "page" | "x" | "y" | "label">): Promise<Mark> {
+  const { data } = await api.post<Mark>(`/documents/${id}/marks`, mark);
+  return data;
+}
+
+export async function deleteMark(id: string, markId: string): Promise<void> {
+  await api.delete(`/documents/${id}/marks/${markId}`);
 }
 
 export async function markNotificationRead(id: string): Promise<void> {

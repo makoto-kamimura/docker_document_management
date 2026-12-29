@@ -12,6 +12,8 @@
                                     users.active_tenant_id）
      `add_category_style_columns()` … カテゴリのアイコン・色（categories.icon / color）
      `add_sso_columns()`         … SSO の「SSO だけでログインする」（users.sso_only）
+     `add_flyer_columns()`       … チラシのカテゴリ（categories.is_flyer / auto_delete_days）
+     `add_mark_notification()`   … 通知の種類に「印」（document_marks は create_all が作成）
   3. シード/バックフィル         … テナント作成と `tenant_id` の充填、旧カテゴリ文字列の移し替え
                                     (`move_free_text_categories`)
   4. `finalize()`                … NOT NULL 制約とテナント内一意制約の付与
@@ -108,6 +110,40 @@ def add_sso_columns() -> None:
     if not _is_postgres():
         return
     _exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS sso_only BOOLEAN NOT NULL DEFAULT false")
+
+
+def add_mark_notification() -> None:
+    """通知の種類に「画像に印が付いた」を足す（document_marks テーブルは create_all が作成）。"""
+    if not _is_postgres():
+        return
+    _exec("ALTER TYPE notificationkind ADD VALUE IF NOT EXISTS 'mark'")
+
+
+def add_flyer_columns() -> bool:
+    """チラシのカテゴリの列を追加する。列を足した回だけ、サンプルの「投函チラシ」に印を付けて True を返す。
+
+    2回目以降は何もしない（管理者が画面で外した印を、起動のたびに戻さないため）。
+    """
+    if not _is_postgres():
+        return False
+    from app.models.category import FLYER_CATEGORY_NAME
+
+    _exec("ALTER TABLE categories ADD COLUMN IF NOT EXISTS auto_delete_days INTEGER")
+    with engine.begin() as conn:
+        exists = conn.scalar(
+            text(
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_name = 'categories' AND column_name = 'is_flyer'"
+            )
+        )
+        if exists:
+            return False
+        conn.execute(text("ALTER TABLE categories ADD COLUMN is_flyer BOOLEAN NOT NULL DEFAULT false"))
+        conn.execute(
+            text("UPDATE categories SET is_flyer = true WHERE name = :name"),
+            {"name": FLYER_CATEGORY_NAME},
+        )
+    return True
 
 
 def move_free_text_categories(db: Session) -> None:

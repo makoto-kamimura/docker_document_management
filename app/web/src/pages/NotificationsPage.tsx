@@ -13,6 +13,7 @@ import {
   IoCalendarOutline,
   IoChatbubbleOutline,
   IoDocumentTextOutline,
+  IoLocationOutline,
   IoNotificationsOffOutline,
   IoNotificationsOutline,
 } from "react-icons/io5";
@@ -27,6 +28,7 @@ const KIND_ICON: Record<NotificationKind, IconType> = {
   renotify: IoNotificationsOutline,
   deadline: IoCalendarOutline,
   comment: IoChatbubbleOutline,
+  mark: IoLocationOutline,
 };
 
 function ago(iso: string) {
@@ -37,7 +39,7 @@ function ago(iso: string) {
   return new Date(iso).toLocaleDateString("ja-JP");
 }
 
-// 家族からのお知らせ一覧（新しい紙・リマインド・再通知・期限・コメント。モバイルと同じ）
+// 家族からのお知らせ一覧（新しい紙・リマインド・再通知・期限・コメント・画像の印。モバイルと同じ）
 export function NotificationsPage({ onRead }: { onRead: () => void }) {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);

@@ -159,6 +159,35 @@ def member_statuses(db: Session, doc: Document) -> list[dict]:
     return rows
 
 
+# ---- チラシ ----
+
+
+def flyer_category(db: Session, doc: Document) -> Category | None:
+    """書類がチラシのカテゴリに入っていれば、そのカテゴリ。"""
+    category = db.get(Category, doc.category_id) if doc.category_id else None
+    return category if category and category.is_flyer else None
+
+
+def auto_delete_on(category: Category | None, ins: DocumentInsight | None) -> date | None:
+    """チラシを自動で削除する日（期限 + カテゴリの設定の日数）。設定が無い・期限を読めないなら None。"""
+    if category is None or not category.is_flyer or not category.auto_delete_days:
+        return None
+    if ins is None or ins.deadline is None:
+        return None
+    return ins.deadline + timedelta(days=category.auto_delete_days)
+
+
+def reanalyze_category(db: Session, category: Category) -> None:
+    """カテゴリの書類を判定し直す（チラシの設定を変えたとき）。手動で直した結果は変えない。"""
+    docs = db.scalars(
+        select(Document).where(
+            Document.category_id == category.id, Document.ocr_status == OcrStatus.done
+        )
+    ).all()
+    for doc in docs:
+        apply_analysis(db, doc, doc.ocr_text)
+
+
 # ---- 文書解析の反映 ----
 
 
@@ -174,7 +203,7 @@ def apply_analysis(db: Session, doc: Document, text: str | None) -> DocumentInsi
         db.add(ins)
     ref = (doc.created_at.astimezone(timezone(timedelta(hours=settings.tz_offset_hours))).date()
            if doc.created_at else today())
-    result = analyze.analyze(text or "", ref)
+    result = analyze.analyze(text or "", ref, flyer=flyer_category(db, doc) is not None)
     if not ins.manual:
         ins.importance = result.importance
         ins.deadline = result.deadline
@@ -286,6 +315,25 @@ def notify_comment(db: Session, doc: Document, actor: User, body: str) -> int:
                   f"{actor.name}さんがコメント: {doc.title}", body[:120], actor_id=actor.id)
 
 
+def notify_mark(db: Session, doc: Document, actor: User, label: str) -> int:
+    """画像に印が付いたことを知らせる。
+
+    続けていくつも付けることが多いので、同じ人がこの書類に付けた印の通知をまだ読んでいない人には
+    重ねて送らない。
+    """
+    waiting = set(db.scalars(
+        select(Notification.user_id).where(
+            Notification.document_id == doc.id,
+            Notification.kind == NotificationKind.mark,
+            Notification.actor_id == actor.id,
+            Notification.read_at.is_(None),
+        )
+    ).all())
+    ids = [u for u in family_ids_map(db, [doc])[doc.id] if u not in waiting]
+    return notify(db, ids, doc, NotificationKind.mark,
+                  f"{actor.name}さんが印を付けました: {doc.title}", f"「{label}」", actor_id=actor.id)
+
+
 def run_reminders(db: Session) -> int:
     """定期実行: 未確認の家族へのリマインドと、期限前の通知を送る。送った件数を返す。
 
@@ -293,6 +341,8 @@ def run_reminders(db: Session) -> int:
     - リマインド: 未確認の人に reminder_interval_hours ごと、最大 reminder_max_count 回（全員確認で終了）
     - 期限通知: 期限の deadline_notice_days 日前以降に1回。「対応する」を選んだ人がいればその人へ、
       誰かが「対応済み」なら送らない、どちらも無ければ家族全員へ
+    - チラシ: リマインドは送らず、期限通知は「対応する」を選んだ人にだけ送る（大事な紙の通知を
+      埋もれさせないため）。手動で「重要」に直したチラシは、ほかの書類と同じに扱う
     """
     now = datetime.now(timezone.utc)
     t = today()
@@ -306,8 +356,10 @@ def run_reminders(db: Session) -> int:
             (DocumentInsight.deadline.is_(None)) | (DocumentInsight.deadline >= t),
         )
     ).all()
+    flyers = set(db.scalars(select(Category.id).where(Category.is_flyer.is_(True))).all())
     sent = 0
     for doc, ins in rows:
+        flyer = doc.category_id in flyers and not (ins.manual and ins.importance == "high")
         members = member_statuses(db, doc)
         # 受信者ごとの通知履歴
         hist = db.execute(
@@ -323,7 +375,7 @@ def run_reminders(db: Session) -> int:
 
         due = [
             m["user_id"] for m in members
-            if not m["confirmed"]
+            if not flyer and not m["confirmed"]
             and count.get((m["user_id"], NotificationKind.reminder), 0) < settings.reminder_max_count
             and (last.get(m["user_id"]) is None
                  or now - last[m["user_id"]] >= timedelta(hours=settings.reminder_interval_hours))
@@ -336,11 +388,12 @@ def run_reminders(db: Session) -> int:
             if any(m["action"] == ActionStatus.done for m in members):
                 continue
             doers = [m["user_id"] for m in members if m["action"] == ActionStatus.will_do]
-            targets = [u for u in (doers or [m["user_id"] for m in members])
+            everyone = [] if flyer else [m["user_id"] for m in members]
+            targets = [u for u in (doers or everyone)
                        if count.get((u, NotificationKind.deadline), 0) == 0]
             left = (ins.deadline - t).days
             sent += notify(db, targets, doc, NotificationKind.deadline,
                            f"📅 期限が近づいています: {doc.title}",
                            f"期限 {fmt_date(ins.deadline)}（{'今日' if left == 0 else f'あと{left}日'}）",
-                           important=True)
+                           important=not flyer)
     return sent

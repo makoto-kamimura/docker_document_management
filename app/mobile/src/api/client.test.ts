@@ -1,6 +1,6 @@
 import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, apiErrorMessage, clearToken, getMe, isAuthenticated, isTransientError, login, setToken, setUnauthorizedHandler } from "./client";
+import { api, apiErrorMessage, clearToken, getMe, isAuthenticated, isTransientError, login, setToken, setUnauthorizedHandler, unregisterPushToken } from "./client";
 
 vi.mock("expo-file-system", () => ({ File: class {}, Paths: {} }));
 
@@ -53,6 +53,16 @@ describe("トークン", () => {
     setToken("b");
     await expect(getMe()).resolves.toEqual({ id: "2" });
   });
+});
+
+it("プッシュの解除は、直後にログアウトしても、呼んだときの人として送る", async () => {
+  respond = () => ({ status: 204 });
+  setToken("t1");
+  const done = unregisterPushToken("ExponentPushToken[abc]");
+  clearToken();
+  await done;
+  expect(sent[0].headers.Authorization).toBe("Bearer t1");
+  expect(sent[0].url).toBe("/push-tokens/ExponentPushToken%5Babc%5D");
 });
 
 describe("エラーの見分け", () => {

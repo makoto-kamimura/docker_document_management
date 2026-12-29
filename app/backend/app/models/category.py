@@ -2,7 +2,9 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean, DateTime, Enum, ForeignKey, Integer, String, UniqueConstraint, false, func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
@@ -37,15 +39,22 @@ class Category(Base):
     # 例: "medkit"）、色は CATEGORY_COLORS のどれか。未設定なら画面側で既定のアイコン・色を出す。
     icon: Mapped[str | None] = mapped_column(String(40), nullable=True)
     color: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # チラシを入れるカテゴリ。中の書類は重要にせず、リマインドも送らず、掲載期間の終わりを期限として読む
+    is_flyer: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # 期限からこの日数が過ぎたチラシを自動で削除する。NULL は自動では削除しない（is_flyer のときだけ効く）
+    auto_delete_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 # カテゴリの色（画面側で文字色・背景色に対応させる）
 CATEGORY_COLORS = ("slate", "indigo", "sky", "emerald", "amber", "orange", "rose", "violet")
 
+# サンプルのうち、チラシとして扱う（is_flyer）カテゴリの名前
+FLYER_CATEGORY_NAME = "投函チラシ"
+
 # 新しいテナントに用意するサンプル（名前, 公開範囲, アイコン, 色）
 DEFAULT_CATEGORIES: tuple[tuple[str, CategoryVisibility, str, str], ...] = (
-    ("投函チラシ", CategoryVisibility.everyone, "newspaper", "amber"),
+    (FLYER_CATEGORY_NAME, CategoryVisibility.everyone, "newspaper", "amber"),
     ("重要書類", CategoryVisibility.adults, "shield-checkmark", "indigo"),
     ("処方箋", CategoryVisibility.owner, "medkit", "rose"),
     ("取扱説明書", CategoryVisibility.everyone, "book", "emerald"),

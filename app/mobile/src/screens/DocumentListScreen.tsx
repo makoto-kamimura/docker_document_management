@@ -1,12 +1,29 @@
 import { useCallback, useLayoutEffect, useState } from "react";
-import { View, Text, FlatList, StyleSheet, RefreshControl, TouchableOpacity } from "react-native";
+import {
+  View,
+  Text,
+  FlatList,
+  StyleSheet,
+  RefreshControl,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { listCategories, listDocuments, OCR_LABEL, type Category, type DocumentRead } from "../api/client";
+import {
+  deleteDocument,
+  listCategories,
+  listDocuments,
+  OCR_LABEL,
+  type Category,
+  type DocumentRead,
+} from "../api/client";
 import { AccountButton } from "../components/AccountButton";
 import { DocThumb } from "../components/DocThumb";
 import { categoryColor, categoryIconName } from "../categoryStyle";
 import { CategoryChip, DeadlineChip, ImportanceBadge } from "../components/FamilyBadges";
+import { expiredFlyers, titleList } from "../flyers";
 import { colors, radius } from "../theme";
 
 // 家に届いた紙の箱: 未読 / 重要 / 期限あり で見逃しを防ぐ（Web の一覧と同じ区分）
@@ -32,6 +49,7 @@ export function DocumentListScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<ViewMode>("list");
+  const [cleaning, setCleaning] = useState(false);
 
   const load = useCallback(() => {
     setRefreshing(true);
@@ -87,6 +105,35 @@ export function DocumentListScreen() {
 
   const open = (item: DocumentRead) =>
     navigation.navigate("Detail", { id: item.id, title: item.title });
+
+  // 期限切れのチラシ。チラシのカテゴリを開いているときだけ、まとめて削除を出す
+  const expired = categories.some((c) => c.id === categoryFilter && c.is_flyer)
+    ? expiredFlyers(docs.filter(inCategory))
+    : [];
+
+  function confirmClean() {
+    Alert.alert(
+      `期限切れのチラシ ${expired.length}件を削除`,
+      `${titleList(expired)}\n\n画像・コメント・印もすべて消え、元に戻せません。`,
+      [
+        { text: "キャンセル", style: "cancel" },
+        { text: "削除", style: "destructive", onPress: () => clean(expired) },
+      ]
+    );
+  }
+
+  async function clean(targets: DocumentRead[]) {
+    setCleaning(true);
+    let failed = 0;
+    for (const d of targets) {
+      await deleteDocument(d.id).catch((e) => {
+        if (e?.response?.status !== 404) failed += 1; // 404 は家族が先に消したもの
+      });
+    }
+    setCleaning(false);
+    load();
+    if (failed > 0) Alert.alert("エラー", `${failed}件を削除できませんでした。時間をおいてもう一度お試しください。`);
+  }
 
   const empty = (
     <View style={styles.empty}>
@@ -155,6 +202,20 @@ export function DocumentListScreen() {
           );
         })}
       </View>
+
+      {expired.length > 0 && (
+        <TouchableOpacity
+          style={styles.clean}
+          onPress={confirmClean}
+          disabled={cleaning}
+          accessibilityRole="button"
+          accessibilityLabel={`期限切れのチラシ ${expired.length}件をまとめて削除`}
+        >
+          <Ionicons name="trash-outline" size={18} color={colors.danger} />
+          <Text style={styles.cleanText}>期限切れのチラシ {expired.length}件</Text>
+          {cleaning ? <ActivityIndicator color={colors.danger} /> : <Text style={styles.cleanAction}>まとめて削除</Text>}
+        </TouchableOpacity>
+      )}
 
       {view === "list" ? (
         <FlatList
@@ -273,6 +334,19 @@ const styles = StyleSheet.create({
   segCountActive: { backgroundColor: colors.primary },
   segCountText: { fontSize: 10, fontWeight: "700", color: colors.textMuted },
   segCountTextActive: { color: "#fff" },
+  clean: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.dangerSoft,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginHorizontal: 16,
+    marginBottom: 10,
+  },
+  cleanText: { flex: 1, color: colors.text, fontWeight: "600", fontSize: 14 },
+  cleanAction: { color: colors.danger, fontWeight: "700", fontSize: 14 },
   listContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24, flexGrow: 1 },
   row: {
     flexDirection: "row",

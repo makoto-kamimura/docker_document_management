@@ -18,6 +18,7 @@ PUSH_TEXT = {
     NotificationKind.renotify: "家族から確認のお願いが届きました",
     NotificationKind.deadline: "期限が近い紙があります",
     NotificationKind.comment: "紙にコメントが付きました",
+    NotificationKind.mark: "紙に印が付きました",
 }
 
 

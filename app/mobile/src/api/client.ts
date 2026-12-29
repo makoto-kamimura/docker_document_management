@@ -1,5 +1,6 @@
 import axios from "axios";
 import { File, Paths } from "expo-file-system";
+import { imageFileName, imageType } from "../pageImage";
 
 // 端末からはホストのIP/ドメインを指定する（エミュレータでは適宜変更）
 // ローカル開発時は EXPO_PUBLIC_API_BASE_URL で上書き可（例: http://192.168.x.x:8000）
@@ -145,6 +146,7 @@ export interface Category {
   visibility: CategoryVisibility;
   icon: string | null;   // Ionicons の名前（-outline を除いた形）。categoryStyle.tsx
   color: string | null;  // categoryStyle.tsx の CATEGORY_COLORS の名前
+  is_flyer: boolean;     // チラシを入れるカテゴリ（重要にせず、リマインドも送らない）
   document_count: number;
 }
 
@@ -184,6 +186,9 @@ export interface DocumentRead {
   family_total: number;
   family_confirmed: number;
   can_delete: boolean; // 自分がこの書類を削除できるか
+  is_flyer: boolean;
+  auto_delete_on: string | null; // 期限切れのチラシを自動で削除する日（設定が無ければ null）
+  file_format: string;
 }
 
 export async function listDocuments(): Promise<DocumentRead[]> {
@@ -249,7 +254,20 @@ export interface Comment {
   created_at: string;
 }
 
-export type NotificationKind = "new_document" | "reminder" | "renotify" | "deadline" | "comment";
+// 画像に付けた印（「この商品が欲しい」など）。x / y はページ画像の左上を 0、右下を 1 とした割合
+export interface Mark {
+  id: string;
+  user_id: string;
+  user_name: string;
+  page: number;
+  x: number;
+  y: number;
+  label: string;
+  created_at: string;
+  can_delete: boolean;
+}
+
+export type NotificationKind = "new_document" | "reminder" | "renotify" | "deadline" | "comment" | "mark";
 
 export interface AppNotification {
   id: string;
@@ -313,6 +331,20 @@ export async function addComment(id: string, body: string): Promise<Comment> {
   return data;
 }
 
+export async function listMarks(id: string): Promise<Mark[]> {
+  const { data } = await api.get<Mark[]>(`/documents/${id}/marks`);
+  return data;
+}
+
+export async function addMark(id: string, mark: Pick<Mark, "page" | "x" | "y" | "label">): Promise<Mark> {
+  const { data } = await api.post<Mark>(`/documents/${id}/marks`, mark);
+  return data;
+}
+
+export async function deleteMark(id: string, markId: string): Promise<void> {
+  await api.delete(`/documents/${id}/marks/${markId}`);
+}
+
 export async function listNotifications(): Promise<AppNotification[]> {
   const { data } = await api.get<AppNotification[]>("/notifications");
   return data;
@@ -335,6 +367,14 @@ export async function registerPushToken(token: string, platform: string): Promis
   await api.post("/push-tokens", { token, platform });
 }
 
+// ログアウトのときに呼ぶ。ヘッダーを付ける処理は後から走り、そのときには認証のトークンが消えているので、
+// 呼んだ時点のトークンをここで付ける
+export async function unregisterPushToken(pushToken: string): Promise<void> {
+  await api.delete(`/push-tokens/${encodeURIComponent(pushToken)}`, {
+    headers: { Authorization: `Bearer ${token ?? ""}` },
+  });
+}
+
 // PDF出力の種類（Web と同じ2種）: 検索可能な電子資料PDF(F-14) / OCR全文PDF
 export const PDF_EXPORTS = {
   document: { path: "document-pdf", prefix: "document" },
@@ -345,6 +385,21 @@ export type PdfKind = keyof typeof PDF_EXPORTS;
 export function downloadPdf(id: string, kind: PdfKind) {
   const { path, prefix } = PDF_EXPORTS[kind];
   return downloadAuthed(`/documents/${id}/${path}`, `${prefix}_${id}.pdf`);
+}
+
+// ページの画像を、LINE などへ送るために端末へ保存する。送り先で分かるよう、題名をファイル名にする。
+// download=true で、PDF と同じくダウンロードとして記録される (F-29)
+export async function downloadPageImage(id: string, page: number, title: string) {
+  const res = await fetch(`${API_V1_BASE}/documents/${id}/pages/${page}/content?download=true`, {
+    headers: { Authorization: `Bearer ${token ?? ""}` },
+  });
+  if (!res.ok) throw new Error(`status ${res.status}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const type = imageType(bytes);
+  const file = new File(Paths.cache, imageFileName(title, page, type.ext));
+  file.create({ overwrite: true });
+  await file.write(bytes);
+  return { uri: file.uri, ...type };
 }
 
 // ---- 撮影・取込 ----
