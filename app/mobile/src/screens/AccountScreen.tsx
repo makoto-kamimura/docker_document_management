@@ -12,6 +12,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { apiErrorMessage, clearToken, updateMe, type User } from "../api/client";
 import { useMe } from "../me";
+import { unregisterFromPush } from "../push";
 import { SsoSection } from "../components/SsoSection";
 import { colors, radius } from "../theme";
 
@@ -61,6 +62,7 @@ export function AccountScreen({ navigation }: any) {
         text: "ログアウト",
         style: "destructive",
         onPress: () => {
+          unregisterFromPush(); // 完了を待たない（送る時点の認証を付けるので、トークンは消してよい）
           clearToken();
           setMe(null);
           navigation.reset({ index: 0, routes: [{ name: "Login" }] });

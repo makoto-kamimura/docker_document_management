@@ -37,21 +37,46 @@ EXPO_PUBLIC_API_BASE_URL=http://<開発機のIP>:8000 npm start
 ```
 → Expo Go アプリ、または iOS/Android エミュレータで実行。
 
-## プッシュ通知の有効化（任意）
+## プッシュ通知の有効化
 
-未設定でも**アプリ内通知**（お知らせ一覧・タブの未読バッジ・再通知・リマインド）は動く。
-実機へのプッシュ通知を使う場合のみ、以下を設定する。
+任意。未設定でも**アプリ内通知**（お知らせ一覧・タブの未読バッジ・再通知・リマインド）は動く。
+スマートフォンの通知として届けるには、Expo のプロジェクト ID を設定する。
 
-1. Expo (EAS) でプロジェクトを作成し、projectId を取得する
-2. `app.json` に projectId を追加する
-   ```json
-   { "expo": { "extra": { "eas": { "projectId": "<あなたのprojectId>" } } } }
+### iPhone（Expo Go で試せる）
+
+1. Expo のアカウントで、プロジェクトを作って ID を取得する（[expo.dev](https://expo.dev) の画面からでもよい）
+   ```bash
+   npx eas-cli@latest login
+   npx eas-cli@latest init
    ```
-3. アプリを再起動してログインすると、端末のトークンがサーバーに登録され、プッシュが届くようになる
+2. `app/mobile/.env` に書く（`app.config.ts` が読む。`app.json` には書かない）
+   ```
+   EAS_PROJECT_ID=<プロジェクト ID>
+   ```
+3. アプリを起動し直してログインし、通知を許可する。端末のトークンがサーバーに登録され、プッシュが届くようになる
 
-- Expo Go では **iOS のみ**プッシュを受け取れる（Android は SDK 53 以降 Expo Go 非対応。開発ビルドが必要）。
+### Android（ビルドしたアプリが要る）
+
+Expo Go は、Android のプッシュに対応していない（SDK 53 から）。上の 1〜2 に続けて、次を行う。
+
+1. `APP_BUNDLE_ID` を自分のものに決め、[Firebase](https://console.firebase.google.com) で同じパッケージ名の Android アプリを作って `google-services.json` を取得する（git に入れない）
+2. Firebase のサービスアカウントの鍵（FCM V1）を `npx eas-cli@latest credentials` で登録する
+3. ビルドで使う値を EAS に登録する（`.env` と `google-services.json` は git 管理外なので、ビルドには送られない）
+   ```bash
+   npx eas-cli@latest env:create --environment preview --name APP_BUNDLE_ID --value <パッケージ名> --visibility plaintext
+   npx eas-cli@latest env:create --environment preview --name EAS_PROJECT_ID --value <プロジェクト ID> --visibility plaintext
+   npx eas-cli@latest env:create --environment preview --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret
+   ```
+4. APK をビルドして、端末に入れる
+   ```bash
+   npx eas-cli@latest build --profile preview --platform android
+   ```
+
+### 共通
+
 - プッシュ本文には書類の中身を載せない（Expo/Apple/Google のサーバーを経由するため）。
   内容はアプリ内通知で確認する。
+- ログアウトすると、その端末へのプッシュを止める。
 - サーバー側で止める場合は `PUSH_ENABLED=false`（アプリ内通知は残る）。
 
 ## 未実装

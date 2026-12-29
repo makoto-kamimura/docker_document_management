@@ -335,6 +335,14 @@ export async function registerPushToken(token: string, platform: string): Promis
   await api.post("/push-tokens", { token, platform });
 }
 
+// ログアウトのときに呼ぶ。ヘッダーを付ける処理は後から走り、そのときには認証のトークンが消えているので、
+// 呼んだ時点のトークンをここで付ける
+export async function unregisterPushToken(pushToken: string): Promise<void> {
+  await api.delete(`/push-tokens/${encodeURIComponent(pushToken)}`, {
+    headers: { Authorization: `Bearer ${token ?? ""}` },
+  });
+}
+
 // PDF出力の種類（Web と同じ2種）: 検索可能な電子資料PDF(F-14) / OCR全文PDF
 export const PDF_EXPORTS = {
   document: { path: "document-pdf", prefix: "document" },
